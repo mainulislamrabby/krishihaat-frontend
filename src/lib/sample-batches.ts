@@ -8,11 +8,15 @@
 
 export type BatchStatus = "pre-order-open" | "coming-soon" | "almost-filled";
 
+export type CropCategory = "Fruits" | "Grains" | "Honey" | "Vegetables" | "Root Crops";
+
 export type SampleBatch = {
   /** Stable, clearly-static id used for the /batches/[id] demo link. */
   id: string;
   title: string;
   crop: string;
+  /** Crop category used by the listing page filters. */
+  category: CropCategory;
   district: string;
   /** ISO date (yyyy-mm-dd) — formatted for display by formatHarvestDate(). */
   harvestDate: string;
@@ -31,6 +35,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     id: "sample-mango-himsagar",
     title: "Rajshahi Himsagar Mango",
     crop: "Himsagar Mango",
+    category: "Fruits",
     district: "Rajshahi",
     harvestDate: "2027-06-05",
     pricePerKg: 120,
@@ -44,6 +49,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     id: "sample-litchi-dinajpur",
     title: "Dinajpur Litchi",
     crop: "Litchi",
+    category: "Fruits",
     district: "Dinajpur",
     harvestDate: "2027-06-15",
     pricePerKg: 220,
@@ -57,6 +63,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     id: "sample-rice-chinigura",
     title: "Bogura Chinigura Rice",
     crop: "Chinigura Rice",
+    category: "Grains",
     district: "Bogura",
     harvestDate: "2027-01-20",
     pricePerKg: 135,
@@ -70,6 +77,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     id: "sample-honey-sundarbans",
     title: "Sundarbans Natural Honey",
     crop: "Natural Honey",
+    category: "Honey",
     district: "Bagerhat",
     harvestDate: "2027-04-28",
     pricePerKg: 950,
@@ -83,6 +91,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     id: "sample-vegetables-jessore",
     title: "Jessore Fresh Vegetables",
     crop: "Mixed Vegetables",
+    category: "Vegetables",
     district: "Jashore",
     harvestDate: "2027-01-10",
     pricePerKg: 55,
@@ -96,6 +105,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     id: "sample-potato-rangpur",
     title: "Rangpur Seasonal Potato",
     crop: "Potato",
+    category: "Root Crops",
     district: "Rangpur",
     harvestDate: "2027-03-05",
     pricePerKg: 32,
