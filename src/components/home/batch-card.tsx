@@ -11,7 +11,7 @@ import {
 } from "@/lib/sample-batches";
 import { cn } from "cn";
 
-const STATUS_CLASS: Record<BatchStatus, string> = {
+export const STATUS_CLASS: Record<BatchStatus, string> = {
   "pre-order-open": "bg-primary text-primary-foreground",
   "coming-soon": "bg-accent text-accent-foreground",
   "almost-filled": "bg-secondary text-secondary-foreground",

@@ -24,6 +24,22 @@ export type SampleBatch = {
   pricePerKg: number;
   /** Available quantity in kilograms. */
   availableKg: number;
+  /**
+   * ---- Showcase-only fields added for the batch details page ----
+   * All values below are clearly-static sample content (no API/DB behind them).
+   */
+  /** Total harvest quantity in kilograms (showcase value, >= availableKg). */
+  totalKg: number;
+  /** Minimum order quantity in kilograms (showcase value). */
+  minOrderKg: number;
+  /** Short showcase description of the batch. */
+  description: string;
+  /** Showcase delivery information. */
+  delivery: string;
+  /** Farmer/operator name (showcase value). */
+  farmer: string;
+  /** Short farmer/operator description (showcase value). */
+  farmerBio: string;
   farm: string;
   status: BatchStatus;
   image: string;
@@ -40,6 +56,14 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     harvestDate: "2027-06-05",
     pricePerKg: 120,
     availableKg: 1500,
+    totalKg: 2000,
+    minOrderKg: 5,
+    description:
+      "Tree-ripened Himsagar mangoes picked at peak sweetness from the Shaheb Bagan orchards, sorted and packed the same day they are harvested.",
+    delivery: "Nationwide home delivery within 2–3 days of harvest",
+    farmer: "Abdul Karim Sheikh",
+    farmerBio:
+      "Third-generation mango grower tending 400 trees in the Shaheb Bagan orchards of Rajshahi.",
     farm: "Shaheb Bagan Mango Garden",
     status: "pre-order-open",
     image: "/images/batch-mango.jpg",
@@ -54,6 +78,14 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     harvestDate: "2027-06-15",
     pricePerKg: 220,
     availableKg: 800,
+    totalKg: 1000,
+    minOrderKg: 2,
+    description:
+      "Sweet red litchi from mature trees near Dinajpur town, harvested early in the morning and shipped in chilled packaging to keep the fruit firm.",
+    delivery: "Nationwide delivery within 2 days of harvest with chilled packaging",
+    farmer: "Indira Rani",
+    farmerBio:
+      "Grows litchi across 15 acres of family orchard land on the outskirts of Dinajpur.",
     farm: "Indira Orchard",
     status: "pre-order-open",
     image: "/images/batch-litchi.jpg",
@@ -68,6 +100,14 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     harvestDate: "2027-01-20",
     pricePerKg: 135,
     availableKg: 2000,
+    totalKg: 2500,
+    minOrderKg: 10,
+    description:
+      "Aromatic Chinigura paddy grown without chemical ripeners, sun-dried and milled to order so the rice reaches buyers freshly processed.",
+    delivery: "Nationwide delivery within 7 days of milling",
+    farmer: "Rezaul Islam",
+    farmerBio:
+      "Cultivates aromatic Chinigura paddy using traditional seed-saving methods in Sherpur, Bogura.",
     farm: "Sherpur Chinigura Farm",
     status: "coming-soon",
     image: "/images/batch-rice.jpg",
@@ -82,6 +122,14 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     harvestDate: "2027-04-28",
     pricePerKg: 950,
     availableKg: 120,
+    totalKg: 150,
+    minOrderKg: 1,
+    description:
+      "Raw multiflora honey gathered from hives along the Sundarbans mangrove edge, strained once and bottled without heating or additives.",
+    delivery: "Ships nationwide within 5 days of harvest",
+    farmer: "Mizanur Rahman",
+    farmerBio:
+      "Coordinates a team of 20 traditional honey collectors at the Sundarban Wild Honey Co-op.",
     farm: "Sundarban Wild Honey Co-op",
     status: "almost-filled",
     image: "/images/batch-honey.jpg",
@@ -96,6 +144,14 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     harvestDate: "2027-01-10",
     pricePerKg: 55,
     availableKg: 600,
+    totalKg: 800,
+    minOrderKg: 2,
+    description:
+      "Mixed seasonal vegetables — okra, eggplant, tomatoes, greens and more — picked to order from Jhikargachha fields and packed the same morning.",
+    delivery: "Next-day delivery in Jashore; nationwide within 3 days",
+    farmer: "Nusrat Jahan",
+    farmerBio:
+      "Runs a modern vegetable farm supplying fresh produce to Jessore markets year-round.",
     farm: "Jhikargachha Modern Farm",
     status: "pre-order-open",
     image: "/images/batch-vegetables.jpg",
@@ -110,6 +166,14 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     harvestDate: "2027-03-05",
     pricePerKg: 32,
     availableKg: 5000,
+    totalKg: 6000,
+    minOrderKg: 20,
+    description:
+      "Firm, light-skinned potatoes lifted from irrigated Mithapukur fields, field-cured and graded before being packed into 25 kg sacks.",
+    delivery: "Nationwide delivery within 5 days of harvest",
+    farmer: "Rafiqul Haque",
+    farmerBio:
+      "Potato farmer in Mithapukur cultivating 60 bighas of irrigated land each season.",
     farm: "Mithapukur Harvest Farm",
     status: "coming-soon",
     image: "/images/batch-potato.jpg",
