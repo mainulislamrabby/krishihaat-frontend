@@ -1,0 +1,56 @@
+/**
+ * Pure client-side validators for the showcase auth forms.
+ *
+ * These only power inline UI feedback — no API, no auth library, no account
+ * creation or sign-in happens anywhere in this task.
+ */
+
+export type FieldErrors = Partial<Record<string, string>>;
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Allows an optional +, digits plus common separators, 7–20 chars total. */
+const PHONE_PATTERN = /^\+?[\d\s()-]{7,20}$/;
+
+export function emailError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return "Email is required.";
+  if (!EMAIL_PATTERN.test(trimmed)) {
+    return "Enter a valid email address, for example name@example.com.";
+  }
+  return undefined;
+}
+
+export function requiredError(value: string, label: string): string | undefined {
+  return value.trim() ? undefined : `${label} is required.`;
+}
+
+/** Sign-in passwords only need to be present (no policy yet — backend owns that). */
+export function passwordError(value: string): string | undefined {
+  return value ? undefined : "Password is required.";
+}
+
+/** New-account passwords get a basic showcase length rule. */
+export function newPasswordError(value: string): string | undefined {
+  if (!value) return "Password is required.";
+  if (value.length < 8) return "Password must be at least 8 characters long.";
+  return undefined;
+}
+
+export function confirmPasswordError(
+  password: string,
+  confirm: string,
+): string | undefined {
+  if (!confirm) return "Please confirm your password.";
+  if (confirm !== password) return "Passwords do not match.";
+  return undefined;
+}
+
+export function phoneError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return "Phone number is required.";
+  const digits = trimmed.replace(/\D/g, "");
+  if (!PHONE_PATTERN.test(trimmed) || digits.length < 7 || digits.length > 15) {
+    return "Enter a valid phone number (7–15 digits).";
+  }
+  return undefined;
+}
