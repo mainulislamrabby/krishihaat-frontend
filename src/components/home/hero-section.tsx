@@ -88,7 +88,7 @@ export function HeroSection() {
         </div>
 
         <Reveal onMount delay={0.3} className="relative">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-border shadow-2xl ring-1 ring-foreground/5 lg:aspect-[5/4]">
+          <div className="relative aspect-4/3 overflow-hidden rounded-3xl border border-border shadow-2xl ring-1 ring-foreground/5 lg:aspect-5/4">
             <Image
               src="/images/hero-harvest.jpg"
               alt="Farmer driving a tractor across a freshly ploughed field"
