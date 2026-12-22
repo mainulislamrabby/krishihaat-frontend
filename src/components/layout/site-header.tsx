@@ -2,10 +2,29 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LogOut, Menu, Sprout, X } from "lucide-react";
+import {
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Sprout,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { authClient } from "@/lib/auth-client";
+import { ROLE_DASHBOARD_HREF, toSessionUser, type SessionUser } from "@/lib/auth-user";
 import { cn } from "cn";
 
 const NAV_LINKS = [
@@ -15,34 +34,10 @@ const NAV_LINKS = [
   { label: "About", href: "/about" },
 ] as const;
 
-/**
- * Placeholder shape for the future authenticated user.
- * Better Auth is intentionally NOT wired yet — no fake user data is rendered;
- * `user` defaults to null so the header always shows the logged-out state.
- */
-type UserRole = "user" | "operator" | "admin";
-
-type HeaderUser = {
-  name: string;
-  image?: string | null;
-  role: UserRole;
-};
-
-type SiteHeaderProps = {
-  user?: HeaderUser | null;
-  onLogout?: () => void;
-};
-
-const ROLE_BADGE_LABEL: Record<UserRole, string> = {
+const ROLE_BADGE_LABEL: Record<SessionUser["role"], string> = {
   user: "User",
   operator: "Operator",
   admin: "Admin",
-};
-
-const DASHBOARD_HREF: Record<UserRole, string> = {
-  user: "/dashboard",
-  operator: "/operator",
-  admin: "/admin",
 };
 
 function isActivePath(pathname: string, href: string): boolean {
@@ -121,7 +116,17 @@ function LoggedOutActions({ className }: { className?: string }) {
   );
 }
 
-function RoleBadge({ role }: { role: UserRole }) {
+/** Placeholder shown while the session is still being resolved. */
+function HeaderActionsSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex items-center gap-2">
+      <span className="h-9 w-20 animate-pulse rounded-md bg-muted" />
+      <span className="h-9 w-24 animate-pulse rounded-md bg-muted" />
+    </div>
+  );
+}
+
+function RoleBadge({ role }: { role: SessionUser["role"] }) {
   return (
     <span
       className={cn(
@@ -136,68 +141,127 @@ function RoleBadge({ role }: { role: UserRole }) {
   );
 }
 
-/**
- * Future logged-in UI. Rendered only when a real `user` is provided later on;
- * receives no fake data in this task.
- */
-function UserMenu({
-  user,
-  onLogout,
-  compact = false,
-}: {
-  user: HeaderUser;
-  onLogout?: () => void;
-  compact?: boolean;
-}) {
+function UserAvatar({ user }: { user: SessionUser }) {
+  if (user.image) {
+    return (
+      <Image
+        src={user.image}
+        alt=""
+        width={32}
+        height={32}
+        unoptimized
+        className="size-8 shrink-0 rounded-full object-cover"
+      />
+    );
+  }
   return (
-    <div className="flex items-center gap-3">
-      {user.image ? (
-        <Image
-          src={user.image}
-          alt=""
-          width={32}
-          height={32}
-          unoptimized
-          className="size-8 shrink-0 rounded-full object-cover"
-        />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground"
-        >
-          {user.name.charAt(0).toUpperCase()}
-        </span>
-      )}
-      {!compact && (
-        <span className="hidden flex-col items-start gap-0.5 sm:flex">
-          <span className="max-w-28 truncate text-sm font-medium text-foreground">
-            {user.name}
-          </span>
-          <RoleBadge role={user.role} />
-        </span>
-      )}
-      <Link
-        href={DASHBOARD_HREF[user.role]}
-        className={buttonVariants({ variant: "outline", size: "sm" })}
-      >
-        Dashboard
-      </Link>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Log out"
-        onClick={onLogout}
-      >
-        <LogOut aria-hidden="true" />
-      </Button>
-    </div>
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground"
+    >
+      {user.name.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
+    </span>
   );
 }
 
-export default function SiteHeader({ user = null, onLogout }: SiteHeaderProps) {
+/**
+ * Signed-in navbar UI: avatar + name + role badge open a profile dropdown
+ * with the dashboard link and logout.
+ */
+function UserMenu({
+  user,
+  onDashboard,
+  onLogout,
+  compact = false,
+}: {
+  user: SessionUser;
+  onDashboard: () => void;
+  onLogout: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Account menu for ${user.name || user.email}`}
+        className={cn(
+          "flex items-center gap-2 rounded-lg px-1.5 py-1.5 outline-none transition-colors hover:bg-muted/70",
+          "focus-visible:ring-2 focus-visible:ring-ring/60",
+        )}
+      >
+        <UserAvatar user={user} />
+        {!compact && (
+          <span className="hidden flex-col items-start gap-0.5 sm:flex">
+            <span className="max-w-28 truncate text-sm font-medium text-foreground">
+              {user.name}
+            </span>
+            <RoleBadge role={user.role} />
+          </span>
+        )}
+        <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="font-normal">
+            <span className="block truncate text-sm font-medium text-foreground">
+              {user.name}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {user.email}
+            </span>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <div className="flex items-center gap-2 px-1.5 pb-1.5">
+          <RoleBadge role={user.role} />
+          {user.isVerified ? (
+            <span className="text-xs text-muted-foreground">Verified</span>
+          ) : user.role === "operator" ? (
+            <span className="text-xs text-muted-foreground">Unverified</span>
+          ) : null}
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => {
+            onDashboard();
+          }}
+        >
+          <LayoutDashboard aria-hidden="true" />
+          Dashboard
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onClick={onLogout}>
+          <LogOut aria-hidden="true" />
+          Log out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export default function SiteHeader() {
+  const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Real session state from Better Auth — persists across reloads via the
+  // auth cookie and updates automatically after sign-in / sign-up / sign-out.
+  const { data, isPending } = authClient.useSession();
+  // `undefined` = still resolving, `null` = signed out, object = signed in.
+  const user = isPending ? undefined : (toSessionUser(data?.user) ?? null);
+
+  async function handleLogout() {
+    setMenuOpen(false);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        toast.error("We couldn't log you out right now. Please try again.");
+        return;
+      }
+      toast.success("You have been logged out.");
+      router.push("/");
+    } catch {
+      toast.error("We couldn't log you out right now. Please try again.");
+    }
+  }
 
   // Close the mobile menu on Escape.
   useEffect(() => {
@@ -228,8 +292,14 @@ export default function SiteHeader({ user = null, onLogout }: SiteHeaderProps) {
         </nav>
 
         <div className="hidden items-center gap-3 lg:flex">
-          {user ? (
-            <UserMenu user={user} onLogout={onLogout} />
+          {user === undefined ? (
+            <HeaderActionsSkeleton />
+          ) : user ? (
+            <UserMenu
+              user={user}
+              onDashboard={() => router.push(ROLE_DASHBOARD_HREF[user.role])}
+              onLogout={handleLogout}
+            />
           ) : (
             <LoggedOutActions />
           )}
@@ -267,9 +337,16 @@ export default function SiteHeader({ user = null, onLogout }: SiteHeaderProps) {
             onNavigate={() => setMenuOpen(false)}
             className="flex flex-col gap-1"
           />
-          <div className="border-t border-border pt-4">
-            {user ? (
-              <UserMenu user={user} onLogout={onLogout} compact />
+          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+            {user === undefined ? (
+              <HeaderActionsSkeleton />
+            ) : user ? (
+              <UserMenu
+                user={user}
+                onDashboard={() => router.push(ROLE_DASHBOARD_HREF[user.role])}
+                onLogout={handleLogout}
+                compact
+              />
             ) : (
               <LoggedOutActions />
             )}

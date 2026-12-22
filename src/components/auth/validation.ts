@@ -1,9 +1,12 @@
 /**
- * Pure client-side validators for the showcase auth forms.
+ * Pure client-side validators for the auth forms.
  *
- * These only power inline UI feedback — no API, no auth library, no account
- * creation or sign-in happens anywhere in this task.
+ * These only power inline UI feedback — the authoritative checks live
+ * server-side in Better Auth (`src/lib/auth.ts`), which enforces the exact
+ * same password policy from `src/lib/password-policy.ts`.
  */
+
+import { passwordComplexityError } from "@/lib/password-policy";
 
 export type FieldErrors = Partial<Record<string, string>>;
 
@@ -29,11 +32,10 @@ export function passwordError(value: string): string | undefined {
   return value ? undefined : "Password is required.";
 }
 
-/** New-account passwords get a basic showcase length rule. */
+/** New-account passwords must satisfy the shared KrishiHaat password policy. */
 export function newPasswordError(value: string): string | undefined {
   if (!value) return "Password is required.";
-  if (value.length < 8) return "Password must be at least 8 characters long.";
-  return undefined;
+  return passwordComplexityError(value);
 }
 
 export function confirmPasswordError(

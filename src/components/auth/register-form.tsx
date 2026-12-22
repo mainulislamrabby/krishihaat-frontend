@@ -1,13 +1,28 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Info, ShoppingBasket, Store } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  ShoppingBasket,
+  Store,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "cn";
+import { authClient } from "@/lib/auth-client";
+import {
+  resolvePostAuthTarget,
+  safeInternalPath,
+  toSessionUser,
+} from "@/lib/auth-user";
+import { registerErrorMessage } from "./auth-errors";
 import { FieldError } from "./field-error";
 import { PasswordField } from "./password-field";
 import {
@@ -43,33 +58,53 @@ const IDS = {
   emailError: "register-email-error",
   phone: "register-phone",
   phoneError: "register-phone-error",
+  district: "register-district",
+  districtError: "register-district-error",
   password: "register-password",
   passwordError: "register-password-error",
   confirm: "register-confirm-password",
   confirmError: "register-confirm-password-error",
+  farmName: "register-farm-name",
+  farmNameError: "register-farm-name-error",
   terms: "register-terms",
   termsError: "register-terms-error",
 } as const;
 
-const VALID_STATUS =
-  "Everything looks valid. Account creation is not connected yet — it will be wired to Better Auth in a later task.";
-
 const TERMS_ERROR = "You must accept the Terms and Conditions to continue.";
 
+/** Read the safe `?redirect=` target (if any) from the current URL. */
+function getIntendedPath(): string | null {
+  if (typeof window === "undefined") return null;
+  return safeInternalPath(
+    new URLSearchParams(window.location.search).get("redirect"),
+  );
+}
+
 /**
- * Showcase registration form. Client-side validation only: the submit handler
- * never calls an API and never creates an account.
+ * Registration form wired to Better Auth. Creates real accounts (Buyer or
+ * Operator — never Admin) and routes the new user to their role dashboard.
  */
 export function RegisterForm() {
+  const router = useRouter();
   const [accountType, setAccountType] = useState<AccountType>("buyer");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [district, setDistrict] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [farmName, setFarmName] = useState("");
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [status, setStatus] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Already signed in? Leave /register for the right dashboard.
+  const { data: session, isPending } = authClient.useSession();
+  useEffect(() => {
+    if (isPending || !session?.user) return;
+    const user = toSessionUser(session.user);
+    router.replace(resolvePostAuthTarget(getIntendedPath(), user?.role ?? "user"));
+  }, [isPending, session, router]);
 
   /** Update an error while typing — only for fields that already show one. */
   function applyInputError(field: string, message: string | undefined) {
@@ -97,8 +132,14 @@ export function RegisterForm() {
       ["name", requiredError(name, "Full name")],
       ["email", emailError(email)],
       ["phone", phoneError(phone)],
+      ["district", requiredError(district, "District")],
       ["password", newPasswordError(password)],
       ["confirm", confirmPasswordError(password, confirm)],
+      ...(accountType === "operator"
+        ? ([["farmName", requiredError(farmName, "Farm or group name")]] as Array<
+            [string, string | undefined]
+          >)
+        : []),
       ["terms", terms ? undefined : TERMS_ERROR],
     ];
     const next: FieldErrors = {};
@@ -108,18 +149,21 @@ export function RegisterForm() {
     return next;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextErrors = collectErrors();
     setErrors(nextErrors);
-    setStatus(null);
 
     const focusOrder: Array<[keyof FieldErrors, string]> = [
       ["name", IDS.name],
       ["email", IDS.email],
       ["phone", IDS.phone],
+      ["district", IDS.district],
       ["password", IDS.password],
       ["confirm", IDS.confirm],
+      ...(accountType === "operator"
+        ? ([["farmName", IDS.farmName]] as Array<[keyof FieldErrors, string]>)
+        : []),
       ["terms", IDS.terms],
     ];
     const firstInvalid = focusOrder.find(([field]) => nextErrors[field]);
@@ -127,8 +171,41 @@ export function RegisterForm() {
       document.getElementById(firstInvalid[1])?.focus();
       return;
     }
-    // Valid form: honest local notice only — no API call, no fake account.
-    setStatus(VALID_STATUS);
+
+    setSubmitting(true);
+    try {
+      const body = {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        // Public registration maps to the two allowed roles only; "admin" is
+        // rejected server-side as well.
+        role: accountType === "operator" ? "operator" : "user",
+        phone: phone.trim(),
+        district: district.trim(),
+        ...(accountType === "operator"
+          ? { farmName: farmName.trim() }
+          : {}),
+      };
+      const { data, error } = await authClient.signUp.email(body);
+
+      if (error) {
+        toast.error(registerErrorMessage(error));
+        return;
+      }
+
+      const created = toSessionUser(data?.user);
+      toast.success(
+        `Account created! Welcome to KrishiHaat, ${created?.name || "farmer friend"}.`,
+      );
+      router.push(resolvePostAuthTarget(getIntendedPath(), created?.role ?? "user"));
+    } catch {
+      toast.error(
+        "Something went wrong while creating your account. Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -164,7 +241,18 @@ export function RegisterForm() {
                   name="accountType"
                   value={type.value}
                   checked={selected}
-                  onChange={() => setAccountType(type.value)}
+                  onChange={() => {
+                    setAccountType(type.value);
+                    // Farm/group name only applies to operator accounts.
+                    if (type.value !== "operator") {
+                      setErrors((prev) => {
+                        if (!prev.farmName) return prev;
+                        const next = { ...prev };
+                        delete next.farmName;
+                        return next;
+                      });
+                    }
+                  }}
                   className="sr-only"
                   aria-describedby="register-account-type-hint"
                 />
@@ -275,6 +363,36 @@ export function RegisterForm() {
         <FieldError id={IDS.phoneError} message={errors.phone} />
       </div>
 
+      <div className="space-y-1.5">
+        <label
+          htmlFor={IDS.district}
+          className="text-sm font-medium text-foreground"
+        >
+          District
+        </label>
+        <Input
+          id={IDS.district}
+          name="district"
+          type="text"
+          autoComplete="address-level2"
+          placeholder="e.g., Dinajpur"
+          required
+          value={district}
+          onChange={(event) => {
+            const value = event.target.value;
+            setDistrict(value);
+            applyInputError("district", requiredError(value, "District"));
+          }}
+          onBlur={() =>
+            applyBlurError("district", requiredError(district, "District"))
+          }
+          aria-invalid={errors.district ? true : undefined}
+          aria-describedby={errors.district ? IDS.districtError : undefined}
+          className="h-11 text-base md:text-sm"
+        />
+        <FieldError id={IDS.districtError} message={errors.district} />
+      </div>
+
       <PasswordField
         id={IDS.password}
         label="Password"
@@ -285,7 +403,7 @@ export function RegisterForm() {
         }}
         onBlur={() => applyBlurError("password", newPasswordError(password))}
         autoComplete="new-password"
-        placeholder="At least 8 characters"
+        placeholder="6+ chars, upper & lowercase"
         errorId={IDS.passwordError}
         error={errors.password}
       />
@@ -306,6 +424,45 @@ export function RegisterForm() {
         errorId={IDS.confirmError}
         error={errors.confirm}
       />
+
+      {/* Farm / group name — only for operator accounts. */}
+      {accountType === "operator" && (
+        <div className="space-y-1.5">
+          <label
+            htmlFor={IDS.farmName}
+            className="text-sm font-medium text-foreground"
+          >
+            Farm or group name
+          </label>
+          <Input
+            id={IDS.farmName}
+            name="farmName"
+            type="text"
+            autoComplete="organization"
+            placeholder="e.g., Green Valley Farm"
+            required
+            value={farmName}
+            onChange={(event) => {
+              const value = event.target.value;
+              setFarmName(value);
+              applyInputError(
+                "farmName",
+                requiredError(value, "Farm or group name"),
+              );
+            }}
+            onBlur={() =>
+              applyBlurError(
+                "farmName",
+                requiredError(farmName, "Farm or group name"),
+              )
+            }
+            aria-invalid={errors.farmName ? true : undefined}
+            aria-describedby={errors.farmName ? IDS.farmNameError : undefined}
+            className="h-11 text-base md:text-sm"
+          />
+          <FieldError id={IDS.farmNameError} message={errors.farmName} />
+        </div>
+      )}
 
       <div className="space-y-1.5">
         <div className="flex items-start gap-2.5">
@@ -337,20 +494,24 @@ export function RegisterForm() {
         <FieldError id={IDS.termsError} message={errors.terms} />
       </div>
 
-      <Button type="submit" size="lg" className="h-11 w-full text-base">
-        Create account
-        <ArrowRight aria-hidden="true" />
+      <Button
+        type="submit"
+        size="lg"
+        className="h-11 w-full text-base"
+        disabled={submitting}
+      >
+        {submitting ? (
+          <>
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            Creating your account…
+          </>
+        ) : (
+          <>
+            Create account
+            <ArrowRight aria-hidden="true" />
+          </>
+        )}
       </Button>
-
-      {status && (
-        <p
-          role="status"
-          className="flex items-start gap-2 rounded-lg border border-border bg-muted/60 px-3.5 py-3 text-sm leading-relaxed text-foreground/85"
-        >
-          <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-          {status}
-        </p>
-      )}
 
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
