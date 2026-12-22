@@ -3,6 +3,7 @@ import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { MongoClient } from "mongodb";
 import { hashPassword } from "better-auth/crypto";
 import { APIError } from "better-auth/api";
+import { jwt } from "better-auth/plugins/jwt";
 import { passwordComplexityError } from "@/lib/password-policy";
 
 /**
@@ -70,6 +71,40 @@ export const auth = betterAuth({
       clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
     },
   },
+  plugins: [
+    /**
+     * Official Better Auth JWT plugin.
+     *
+     * - `GET /api/auth/token` (session required) returns a signed JWT for
+     *   authenticated API calls to the Express backend.
+     * - `GET /api/auth/jwks` publishes the public verification keys.
+     * - Signing keys are generated on first use and stored (encrypted) in
+     *   the `jwks` collection of the same MongoDB database. The secret
+     *   never leaves the server.
+     * - `iss` / `aud` default to the origin of `baseURL`
+     *   (`http://localhost:3000`), which the backend re-checks.
+     */
+    jwt({
+      jwt: {
+        // Explicit token lifetime: 15 minutes.
+        expirationTime: "15m",
+        /**
+         * Claims placed in every token. Better Auth always adds `sub`
+         * (the user id), `iat`, `exp`, `iss` and `aud` on top of this.
+         * Role/verification claims here are informational only — the
+         * backend re-reads them from the `user` collection on every
+         * request instead of trusting the token.
+         */
+        definePayload: (session) => ({
+          email: session.user.email,
+          name: session.user.name,
+          role: session.user.role ?? "user",
+          district: session.user.district ?? "",
+          isVerified: session.user.isVerified === true,
+        }),
+      },
+    }),
+  ],
   user: {
     /**
      * Extra fields stored on Better Auth's own `user` collection.
