@@ -6,7 +6,8 @@ import { authClient } from "@/lib/auth-client";
  *
  * - `apiFetch`   → protected requests: obtains a JWT via Better Auth's
  *                  official `GET /token` endpoint and sends it as
- *                  `Authorization: Bearer <token>`. Tokens are never
+ *                  `Authorization: Bearer <token>`. String bodies default to
+ *                  `Content-Type: application/json`. Tokens are never
  *                  hardcoded and never placed in URLs.
  * - `publicFetch`→ public requests: no Authorization header, so anonymous
  *                  visitors never need a session.
@@ -86,14 +87,27 @@ export async function apiFetch(
   const token = await getAuthToken();
   if (!token) throw new ApiAuthError("AUTH_REQUIRED");
 
-  const send = (bearer: string) =>
-    fetch(`${API_BASE_URL}${path}`, {
+  const send = (bearer: string) => {
+    const requestHeaders: Record<string, string> = {
+      ...(headers as Record<string, string> | undefined),
+      Authorization: `Bearer ${bearer}`,
+    };
+    // Browser fetch defaults to text/plain;charset=UTF-8 for string bodies,
+    // which express.json() does not parse (leaving req.body undefined).
+    // Default JSON bodies to application/json unless the caller opted out.
+    if (
+      typeof rest.body === "string" &&
+      !Object.keys(requestHeaders).some(
+        (key) => key.toLowerCase() === "content-type",
+      )
+    ) {
+      requestHeaders["Content-Type"] = "application/json";
+    }
+    return fetch(`${API_BASE_URL}${path}`, {
       ...rest,
-      headers: {
-        ...(headers as Record<string, string> | undefined),
-        Authorization: `Bearer ${bearer}`,
-      },
+      headers: requestHeaders,
     });
+  };
 
   let response = await send(token);
 

@@ -15,6 +15,7 @@ import {
   ShoppingBag,
   Sprout,
   UserRound,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -45,6 +46,15 @@ export const OPERATOR_NAV_ITEMS: DashboardNavItem[] = [
   { label: "Overview", href: "/dashboard/operator", icon: LayoutDashboard },
   { label: "Add Batch", href: "/dashboard/operator/add-batch", icon: PlusCircle },
   { label: "My Batches", href: "/dashboard/operator/my-batches", icon: Package },
+  { label: "Profile", href: "/dashboard/profile", icon: UserRound, placeholder: true },
+];
+
+export const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
+  { label: "Overview", href: "/dashboard/admin", icon: LayoutDashboard },
+  { label: "Crops", href: "/dashboard/admin/crops", icon: Sprout },
+  { label: "Users", href: "/dashboard/admin/users", icon: Users },
+  { label: "Batches", href: "/dashboard/admin/batches", icon: Package },
+  { label: "Transactions", href: "/dashboard/admin/transactions", icon: CreditCard },
   { label: "Profile", href: "/dashboard/profile", icon: UserRound, placeholder: true },
 ];
 
