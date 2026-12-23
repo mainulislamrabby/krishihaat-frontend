@@ -1,5 +1,8 @@
+﻿"use client";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Mail, MapPin, Phone, Sprout } from "lucide-react";
 
 const QUICK_LINKS = [
@@ -18,7 +21,6 @@ const CROP_CATEGORIES = [
   "Spices",
 ] as const;
 
-// Placeholder contact details — intentionally not real information.
 const CONTACT = {
   email: "hello@example.com",
   phone: "+00 00000 00000",
@@ -42,16 +44,7 @@ function FacebookIcon() {
 
 function InstagramIcon() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="size-4"
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
       <rect x="2" y="2" width="20" height="20" rx="5" />
       <circle cx="12" cy="12" r="4.5" />
       <circle cx="17.5" cy="6.5" r="1.25" fill="currentColor" stroke="none" />
@@ -67,7 +60,6 @@ function LinkedInIcon() {
   );
 }
 
-/** Current X logo (formerly Twitter) — lucide-react ships no brand icons. */
 function XIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-4">
@@ -92,41 +84,34 @@ function FooterHeading({ children }: { children: ReactNode }) {
 }
 
 export default function SiteFooter() {
+  const pathname = usePathname();
   const year = new Date().getFullYear();
+
+  // Dashboard routes render their own shell; hide the public footer.
+  if (pathname.startsWith("/dashboard/")) return null;
 
   return (
     <footer className="border-t border-border bg-muted/50">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-12 lg:px-8">
-        {/* Brand */}
         <div className="lg:col-span-4">
           <div className="flex items-center gap-2.5">
             <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Sprout className="size-5" aria-hidden="true" />
             </span>
-            <span className="text-xl font-bold tracking-tight text-primary">
-              KrishiHaat
-            </span>
+            <span className="text-xl font-bold tracking-tight text-primary">KrishiHaat</span>
           </div>
-          <p className="mt-3 text-sm font-medium text-foreground">
-            Fresh from the farm, straight to your home.
-          </p>
+          <p className="mt-3 text-sm font-medium text-foreground">Fresh from the farm, straight to your home.</p>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-            KrishiHaat is a farm-to-home pre-order marketplace where buyers
-            reserve harvest batches before they reach the market — reducing
-            waste and giving farmers fairer prices.
+            KrishiHaat is a farm-to-home pre-order marketplace where buyers reserve harvest batches before they reach the market — reducing waste and giving farmers fairer prices.
           </p>
         </div>
 
-        {/* Quick Links */}
         <nav aria-label="Footer" className="lg:col-span-2">
           <FooterHeading>Quick Links</FooterHeading>
           <ul className="mt-4 space-y-2.5">
             {QUICK_LINKS.map((link) => (
               <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className="text-sm text-foreground/75 transition-colors hover:text-primary"
-                >
+                <Link href={link.href} className="text-sm text-foreground/75 transition-colors hover:text-primary">
                   {link.label}
                 </Link>
               </li>
@@ -134,22 +119,17 @@ export default function SiteFooter() {
           </ul>
         </nav>
 
-        {/* Crop Categories */}
         <div className="lg:col-span-3">
           <FooterHeading>Crop Categories</FooterHeading>
           <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             {CROP_CATEGORIES.map((category) => (
-              <li
-                key={category}
-                className="text-sm text-foreground/75 transition-colors hover:text-primary"
-              >
+              <li key={category} className="text-sm text-foreground/75 transition-colors hover:text-primary">
                 {category}
               </li>
             ))}
           </ul>
         </div>
 
-        {/* Contact */}
         <address className="not-italic lg:col-span-3">
           <FooterHeading>Contact</FooterHeading>
           <ul className="mt-4 space-y-3">
@@ -166,19 +146,12 @@ export default function SiteFooter() {
               <span>{CONTACT.address}</span>
             </li>
           </ul>
-
-          {/* Social links — hrefs are placeholders until real profiles exist. */}
           <ul className="mt-5 flex items-center gap-2.5">
             {SOCIAL_LINKS.map(({ label, href }) => {
               const Icon = SOCIAL_ICONS[label];
               return (
                 <li key={label}>
-                  <a
-                    href={href}
-                    aria-label={label}
-                    title={label}
-                    className="flex size-9 items-center justify-center rounded-full border border-border bg-background text-foreground/70 transition-colors hover:border-primary hover:text-primary"
-                  >
+                  <a href={href} aria-label={label} title={label} className="flex size-9 items-center justify-center rounded-full border border-border bg-background text-foreground/70 transition-colors hover:border-primary hover:text-primary">
                     <Icon />
                   </a>
                 </li>
@@ -190,9 +163,7 @@ export default function SiteFooter() {
 
       <div className="border-t border-border">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-center text-xs text-muted-foreground sm:flex-row sm:px-6 sm:text-left lg:px-8">
-          <p>
-            © {year} KrishiHaat. All rights reserved.
-          </p>
+          <p>© {year} KrishiHaat. All rights reserved.</p>
           <p>Harvest pre-orders · Farm to home · Fair prices for farmers</p>
         </div>
       </div>

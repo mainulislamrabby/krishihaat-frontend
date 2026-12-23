@@ -1,12 +1,32 @@
-import type { Metadata } from "next";
-import { RoleDashboardPlaceholder } from "@/components/dashboard/role-dashboard-placeholder";
+﻿import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { ROLE_DASHBOARD_HREF, toSessionUser } from "@/lib/auth-user";
 
-export const metadata: Metadata = {
-  title: "Dashboard | KrishiHaat",
-  description:
-    "Your KrishiHaat buyer dashboard — pre-orders and reserved harvest batches.",
-};
+export const dynamic = "force-dynamic";
 
-export default function DashboardPage() {
-  return <RoleDashboardPlaceholder role="user" />;
+/**
+ * /dashboard entry point.
+ * - logged out -> /login?redirect=/dashboard/user
+ * - buyer -> /dashboard/user (Task 17)
+ * - operator/admin -> their own area
+ *
+ * This preserves older links that point at /dashboard while making the
+ * real buyer dashboard live at /dashboard/user.
+ */
+export default async function DashboardEntryPage() {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+  const user = toSessionUser(session?.user);
+
+  if (!user) {
+    redirect("/login?redirect=/dashboard/user");
+  }
+
+  if (user.role === "user") {
+    redirect("/dashboard/user");
+  }
+
+  redirect(ROLE_DASHBOARD_HREF[user.role]);
 }

@@ -1,8 +1,8 @@
-/**
+﻿/**
  * Isomorphic helpers shared by the server (session lookups, OAuth redirect
  * resolution) and the client (navbar, auth forms).
  *
- * Better Auth's `user` collection IS the application's users collection —
+ * Better Auth's `user` collection IS the application's users collection â€”
  * these helpers only normalise the shape of the user objects it returns.
  */
 
@@ -24,9 +24,9 @@ export type SessionUser = {
 
 /** Role-specific landing pages. Real dashboards arrive in a later task. */
 export const ROLE_DASHBOARD_HREF: Record<AppRole, string> = {
-  user: "/dashboard",
-  operator: "/operator",
-  admin: "/admin",
+  user: "/dashboard/user",
+  operator: "/dashboard/operator",
+  admin: "/dashboard/admin",
 };
 
 /**
@@ -78,3 +78,5 @@ export function resolvePostAuthTarget(
 ): string {
   return safeInternalPath(intended) ?? ROLE_DASHBOARD_HREF[role];
 }
+
+

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -240,9 +240,11 @@ function UserMenu({
 export default function SiteHeader() {
   const router = useRouter();
   const pathname = usePathname();
+  // The role dashboards render their own shell (sidebar + top bar).
+  const hideOnDashboard = pathname.startsWith("/dashboard/");
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Real session state from Better Auth — persists across reloads via the
+  // Real session state from Better Auth â€” persists across reloads via the
   // auth cookie and updates automatically after sign-in / sign-up / sign-out.
   const { data, isPending } = authClient.useSession();
   // `undefined` = still resolving, `null` = signed out, object = signed in.
@@ -275,12 +277,14 @@ export default function SiteHeader() {
 
   // Close the mobile menu whenever the route changes.
   // (Adjusting state during render is the React-recommended alternative to a
-  // setState call inside an effect — see react.dev/you-might-not-need-an-effect.)
+  // setState call inside an effect â€” see react.dev/you-might-not-need-an-effect.)
   const [prevPathname, setPrevPathname] = useState(pathname);
   if (prevPathname !== pathname) {
     setPrevPathname(pathname);
     setMenuOpen(false);
   }
+
+  if (hideOnDashboard) return null;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
@@ -356,3 +360,5 @@ export default function SiteHeader() {
     </header>
   );
 }
+
+
