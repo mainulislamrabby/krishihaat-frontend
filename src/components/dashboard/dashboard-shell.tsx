@@ -8,8 +8,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
+  PlusCircle,
   ShoppingBag,
   Sprout,
   UserRound,
@@ -28,6 +30,8 @@ export type DashboardNavItem = {
   icon: typeof LayoutDashboard;
   /** When true, the link is shown but marked as not-yet-implemented. */
   placeholder?: boolean;
+  /** When true, the item is visible but cannot be navigated to. */
+  disabled?: boolean;
 };
 
 export const USER_NAV_ITEMS: DashboardNavItem[] = [
@@ -37,14 +41,27 @@ export const USER_NAV_ITEMS: DashboardNavItem[] = [
   { label: "Profile", href: "/dashboard/profile", icon: UserRound, placeholder: true },
 ];
 
+export const OPERATOR_NAV_ITEMS: DashboardNavItem[] = [
+  { label: "Overview", href: "/dashboard/operator", icon: LayoutDashboard },
+  { label: "Add Batch", href: "/dashboard/operator/add-batch", icon: PlusCircle },
+  { label: "My Batches", href: "/dashboard/operator/my-batches", icon: Package },
+  { label: "Profile", href: "/dashboard/profile", icon: UserRound, placeholder: true },
+];
+
 const ROLE_LABEL: Record<AppRole, string> = {
   user: "Buyer",
   operator: "Operator",
   admin: "Admin",
 };
 
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/dashboard/user") return pathname === "/dashboard/user";
+const AREA_LABEL: Record<AppRole, string> = {
+  user: "Buyer dashboard",
+  operator: "Operator dashboard",
+  admin: "Admin dashboard",
+};
+
+function isActive(pathname: string, href: string, exact = false): boolean {
+  if (exact) return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -168,7 +185,11 @@ export function DashboardShell({
   const nav = (
     <nav aria-label="Dashboard navigation" className="flex flex-1 flex-col gap-1 p-3">
       {navItems.map((item) => {
-        const active = !item.placeholder && isActive(pathname, item.href);
+        const exact = item.href === "/dashboard/user" || item.href === "/dashboard/operator" || item.href === "/dashboard/admin";
+        const disabled =
+          item.disabled ||
+          (user.role === "operator" && !user.isVerified && item.href === "/dashboard/operator/add-batch");
+        const active = !item.placeholder && !disabled && isActive(pathname, item.href, exact);
         const Icon = item.icon;
         const content = (
           <>
@@ -188,17 +209,23 @@ export function DashboardShell({
             ? "bg-primary text-primary-foreground shadow-sm"
             : "text-foreground/75 hover:bg-muted hover:text-foreground",
           item.placeholder && "opacity-80",
+          disabled && "cursor-not-allowed opacity-50 hover:bg-transparent",
         );
 
+        if (disabled) {
+          return (
+            <span
+              key={item.href}
+              aria-disabled="true"
+              className={className}
+              title="Verification required before creating batches"
+            >
+              {content}
+            </span>
+          );
+        }
+
         if (item.placeholder) {
-          // Profile is a real link target but page not implemented in this task;
-          // keep it as a navigable link only if you want, but safer to point to a
-          // non-existent-yet route. We'll render as a disabled-feel link that goes
-          // to /profile (may 404 later) — better: render a button-like link to /dashboard/user? no.
-          // The instruction says "Profile link (do not implement the shared profile feature in this task)".
-          // So show a link labeled Profile; clicking can go to /profile which is out of scope.
-          // We'll make it a plain link to /profile (not built). To avoid a broken experience,
-          // mark it clearly and keep it as a link.
           return (
             <Link
               key={item.href}
@@ -255,7 +282,7 @@ export function DashboardShell({
 
       <div className={cn("px-4 py-3", collapsed && "lg:px-2")}>
         <p className={cn("text-[11px] font-semibold uppercase tracking-wider text-muted-foreground", collapsed && "lg:sr-only")}>
-          Buyer dashboard
+          {AREA_LABEL[user.role]}
         </p>
       </div>
 
@@ -369,5 +396,6 @@ export function DashboardShell({
     </div>
   );
 }
+
 
 
