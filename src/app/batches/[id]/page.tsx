@@ -3,11 +3,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  AlertCircle,
   ArrowRight,
   Calendar,
   ChevronRight,
   MapPin,
   Package,
+  RefreshCw,
   ShoppingBasket,
   Tag,
   Truck,
@@ -33,7 +35,13 @@ import {
   STATUS_LABEL,
   formatHarvestDate,
   formatPrice,
+  type SampleBatch,
 } from "@/lib/sample-batches";
+import {
+  fetchPublicBatch,
+  fetchPublicBatches,
+  toDisplayBatch,
+} from "@/lib/batches";
 
 type BatchDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -43,7 +51,13 @@ export async function generateMetadata({
   params,
 }: BatchDetailPageProps): Promise<Metadata> {
   const { id } = await params;
-  const batch = SAMPLE_BATCHES.find((entry) => entry.id === id);
+  const sample = SAMPLE_BATCHES.find((entry) => entry.id === id);
+  let batch: SampleBatch | null = sample ?? null;
+  if (!batch) {
+    // Real ids are resolved at request time (dynamicParams).
+    const lookup = await fetchPublicBatch(id);
+    batch = lookup.outcome === "found" ? toDisplayBatch(lookup.batch) : null;
+  }
   if (!batch) {
     return { title: "Harvest Batch Not Found | KrishiHaat" };
   }
@@ -62,16 +76,88 @@ export default async function BatchDetailPage({
   params,
 }: BatchDetailPageProps) {
   const { id } = await params;
-  const batch = SAMPLE_BATCHES.find((entry) => entry.id === id);
-  if (!batch) notFound();
+  const sample = SAMPLE_BATCHES.find((entry) => entry.id === id);
+
+  let batch: SampleBatch | null = sample ?? null;
+  /** Backend id when this is a real (live) batch — enables the order form. */
+  let liveBatchId: string | null = null;
+  let related: SampleBatch[];
+
+  if (sample) {
+    // Showcase branch: static sample data, no backend call.
+    batch = sample;
+    related = SAMPLE_BATCHES.filter((entry) => entry.id !== sample.id)
+      .sort(
+        (a, b) =>
+          Number(b.category === sample.category) -
+          Number(a.category === sample.category),
+      )
+      .slice(0, 3);
+  } else {
+    // Live branch: real batch from the public backend.
+    const lookup = await fetchPublicBatch(id);
+    if (lookup.outcome === "not-found") notFound();
+    if (lookup.outcome === "error") {
+      return (
+        <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-20 text-center">
+            <span className="flex size-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertCircle className="size-7" aria-hidden="true" />
+            </span>
+            <h1 className="mt-4 text-xl font-semibold text-foreground">
+              Couldn&apos;t load this batch
+            </h1>
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+              {lookup.message}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                href={`/batches/${id}`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                Try again
+              </Link>
+              <Link href="/batches" className={buttonVariants()}>
+                Browse all batches
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    batch = toDisplayBatch(lookup.batch);
+    liveBatchId = lookup.batch._id;
+    related = [];
+    try {
+      const docs = await fetchPublicBatches();
+      related = docs
+        .filter(
+          (doc) =>
+            doc._id !== lookup.batch._id &&
+            doc.category === lookup.batch.category,
+        )
+        .map(toDisplayBatch)
+        .slice(0, 3);
+    } catch {
+      related = [];
+    }
+  }
 
   const availability = getAvailability(batch);
   const orderable = canPreOrder(availability);
   const isSoldOut = availability === "sold-out";
-  const badgeLabel = isSoldOut ? "Sold Out" : STATUS_LABEL[batch.status];
+  const isExpired = availability === "expired";
+  const badgeLabel = isSoldOut
+    ? "Sold Out"
+    : isExpired
+      ? "Pre-orders Closed"
+      : STATUS_LABEL[batch.status];
   const badgeClass = isSoldOut
     ? "bg-foreground text-background"
-    : STATUS_CLASS[batch.status];
+    : isExpired
+      ? "bg-secondary text-secondary-foreground"
+      : STATUS_CLASS[batch.status];
 
   const availablePercent = Math.round(
     (batch.availableKg / batch.totalKg) * 100,
@@ -111,15 +197,6 @@ export default async function BatchDetailPage({
     },
     { icon: Truck, label: "Delivery", value: batch.delivery },
   ] as const;
-
-  /** Same-category batches first, current batch excluded, max three. */
-  const related = SAMPLE_BATCHES.filter((entry) => entry.id !== batch.id)
-    .sort(
-      (a, b) =>
-        Number(b.category === batch.category) -
-        Number(a.category === batch.category),
-    )
-    .slice(0, 3);
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -321,7 +398,7 @@ export default async function BatchDetailPage({
         </section>
 
         <Reveal delay={0.1}>
-          <PreOrderPanel batch={batch} />
+          <PreOrderPanel batch={batch} batchId={liveBatchId} />
         </Reveal>
       </div>
 
@@ -359,7 +436,8 @@ export default async function BatchDetailPage({
       </section>
 
       {/* G. Related harvest batches */}
-      <section aria-labelledby="related-heading" className="mt-12">
+      {related.length > 0 && (
+        <section aria-labelledby="related-heading" className="mt-12">
         <div className="border-t border-border/60 pt-10">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -390,7 +468,8 @@ export default async function BatchDetailPage({
             ))}
           </div>
         </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

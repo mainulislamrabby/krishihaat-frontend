@@ -1,6 +1,29 @@
-﻿import { CreditCard, Info, ShieldCheck } from "lucide-react";
+﻿"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  RefreshCw,
+  ShoppingBag,
+} from "lucide-react";
+import { apiFetch, ApiAuthError } from "@/lib/api";
+import {
+  GATEWAY_STATUS_BADGE_CLASS,
+  GATEWAY_STATUS_LABELS,
+  formatBdt,
+  formatDateTime,
+  type PaymentRecord,
+  type PaymentsResponse,
+} from "@/lib/dashboard";
+import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -12,15 +35,78 @@ import {
 
 const COLUMNS = ["Batch / crop", "Amount", "Transaction ID", "Payment method", "Payment status", "Date"] as const;
 
+const PAGE_SIZE = 10;
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; payments: PaymentRecord[]; total: number; totalPages: number };
+
 /**
- * Payment History (Task 17).
+ * Payment History (Task 14, Step 6).
  *
- * The Payment backend (Task 14) is intentionally not implemented yet, so this
- * page MUST NOT fabricate records or call a non-existent endpoint. We show the
- * real, final table structure plus a clear integration-pending state so the
- * future API can be wired in without redesigning the page.
+ * Live data from `GET /api/payments/my` — authenticated, so the backend
+ * only ever returns the signed-in buyer's own records. No mock records:
+ * loading, error (with retry) and empty states are all handled, and the
+ * table paginates through `page` / `totalPages`.
  */
 export function UserPayments() {
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setState({ status: "loading" });
+      try {
+        const res = await apiFetch(
+          `/api/payments/my?page=${page}&limit=${PAGE_SIZE}`,
+          { method: "GET", cache: "no-store" },
+        );
+        const payload = (await res.json().catch(() => null)) as
+          | PaymentsResponse
+          | { message?: string }
+          | null;
+        if (!res.ok) {
+          const message =
+            payload && typeof (payload as { message?: string }).message === "string"
+              ? ((payload as { message?: string }).message as string)
+              : "The server couldn't return your payments right now.";
+          throw new Error(message);
+        }
+        const body = payload as PaymentsResponse | null;
+        if (!body || !Array.isArray(body.payments)) {
+          throw new Error("The server returned an unexpected response.");
+        }
+        if (cancelled) return;
+        setState({
+          status: "ready",
+          payments: body.payments,
+          total: Number(body.total) || 0,
+          totalPages: Math.max(1, Number(body.totalPages) || 1),
+        });
+      } catch (err) {
+        if (cancelled) return;
+        setState({
+          status: "error",
+          message:
+            err instanceof ApiAuthError
+              ? err.message
+              : err instanceof Error
+                ? err.message
+                : "Something went wrong while loading your payments.",
+        });
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [page, reloadKey]);
+
+  const retry = () => setReloadKey((key) => key + 1);
+
   return (
     <div className="space-y-6">
       <div>
@@ -30,42 +116,54 @@ export function UserPayments() {
         </p>
       </div>
 
-      <Card className="border-primary/15 bg-primary/[0.03] shadow-sm">
-        <CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-start">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Info className="size-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="font-medium text-foreground">Payment records will appear here after payment integration</p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Secure online payment (SSLCommerz) is not connected yet. Once the payment module is enabled,
-              this page will show your real transaction records — including the batch/crop, amount,
-              transaction ID, payment method, payment status, and date. No payment has been recorded for your
-              account through this system yet.
-            </p>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Badge variant="outline" className="border-primary/20 bg-background text-foreground/80">
-                <ShieldCheck className="size-3" aria-hidden="true" />
-                No fake records
-              </Badge>
-              <Badge variant="outline" className="border-border bg-background text-foreground/80">
-                Integration pending (Task 14)
-              </Badge>
+      {state.status === "loading" ? (
+        <div className="space-y-3" role="status" aria-label="Loading payment history">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4 rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="ml-auto h-5 w-24" />
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-6 w-20 rounded-full" />
             </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/80 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-lg">Transactions</CardTitle>
-          <CardDescription>
-            The table below shows the information that will be recorded for each payment.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+          ))}
+        </div>
+      ) : state.status === "error" ? (
+        <Card className="border-destructive/20 bg-destructive/[0.03]">
+          <CardContent className="flex flex-col items-start gap-4 py-8 sm:flex-row sm:items-center">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertCircle className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-foreground">Couldn&apos;t load your payments</p>
+              <p className="mt-1 text-sm text-muted-foreground">{state.message}</p>
+            </div>
+            <Button type="button" variant="outline" onClick={retry}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      ) : state.total === 0 ? (
+        <Card className="border-border/80">
+          <CardContent className="flex flex-col items-center justify-center px-6 py-14 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <CreditCard className="size-6" aria-hidden="true" />
+            </span>
+            <h2 className="mt-4 text-base font-semibold text-foreground">No payments yet</h2>
+            <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              You haven&apos;t paid for a pre-order yet. Your verified payment
+              records will appear here after you complete a payment.
+            </p>
+            <Link href="/batches" className={cn(buttonVariants({ variant: "default" }), "mt-5")}>
+              <ShoppingBag className="size-4" aria-hidden="true" />
+              Browse harvest batches
+            </Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
           {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-xl border border-border md:block">
+          <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -75,59 +173,126 @@ export function UserPayments() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={COLUMNS.length} className="py-14">
-                    <div className="flex flex-col items-center justify-center text-center">
-                      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                        <CreditCard className="size-6" aria-hidden="true" />
-                      </span>
-                      <p className="mt-4 font-medium text-foreground">Payment history not available yet</p>
-                      <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-                        Payment history isn&apos;t available until the payment system is connected. When it is,
-                        your verified payment records will be listed here automatically.
+                {state.payments.map((payment) => (
+                  <TableRow key={payment._id}>
+                    <TableCell>
+                      <p className="font-medium text-foreground">
+                        {payment.cropName || "Harvest batch"}
                       </p>
-                    </div>
-                  </TableCell>
-                </TableRow>
+                      <p className="truncate text-xs text-muted-foreground">
+                        Pre-order payment
+                      </p>
+                    </TableCell>
+                    <TableCell className="font-medium tabular-nums">
+                      {formatBdt(payment.amount)}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      {payment.tranId}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {payment.cardType || "—"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        className={cn(
+                          "border whitespace-nowrap",
+                          GATEWAY_STATUS_BADGE_CLASS[payment.status],
+                        )}
+                      >
+                        {GATEWAY_STATUS_LABELS[payment.status]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {formatDateTime(payment.createdAt)}
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           </div>
 
-          {/* Mobile cards (structure preview / empty state) */}
+          {/* Mobile cards */}
           <div className="grid gap-3 md:hidden">
-            <div className="rounded-xl border border-dashed border-border bg-muted/10 p-5">
-              <div className="flex flex-col items-center text-center">
-                <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <CreditCard className="size-6" aria-hidden="true" />
-                </span>
-                <p className="mt-4 font-medium text-foreground">Payment history not available yet</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  Payment history isn&apos;t available until the payment system is connected. Your verified
-                  records will appear here automatically.
-                </p>
-              </div>
-              <div className="mt-5 space-y-2 rounded-lg border border-border/70 bg-card/60 p-3 text-xs text-muted-foreground">
-                <p className="font-medium text-foreground/80">What will be shown per payment</p>
-                <ul className="list-inside list-disc space-y-1">
-                  <li>Batch / crop</li>
-                  <li>Amount (BDT)</li>
-                  <li>Transaction ID</li>
-                  <li>Payment method</li>
-                  <li>Payment status (VALID, FAILED, CANCELLED)</li>
-                  <li>Date</li>
-                </ul>
-              </div>
+            {state.payments.map((payment) => (
+              <Card key={payment._id} className="border-border/80 py-0 shadow-sm">
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium leading-snug text-foreground">
+                        {payment.cropName || "Harvest batch"}
+                      </p>
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                        {payment.tranId}
+                      </p>
+                    </div>
+                    <Badge
+                      className={cn(
+                        "border whitespace-nowrap",
+                        GATEWAY_STATUS_BADGE_CLASS[payment.status],
+                      )}
+                    >
+                      {GATEWAY_STATUS_LABELS[payment.status]}
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Amount</p>
+                      <p className="mt-0.5 font-medium tabular-nums text-foreground">
+                        {formatBdt(payment.amount)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Date</p>
+                      <p className="mt-0.5 text-foreground">{formatDateTime(payment.createdAt)}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Payment method</p>
+                      <p className="mt-0.5 text-foreground">{payment.cardType || "—"}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Pagination */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              Showing {state.payments.length} of {state.total} payment
+              {state.total === 1 ? "" : "s"} · Page {page} of {state.totalPages}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+              >
+                <ChevronLeft className="size-4" aria-hidden="true" />
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page >= state.totalPages}
+                onClick={() => setPage((value) => value + 1)}
+              >
+                Next
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </Button>
             </div>
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Status values will follow the payment gateway result: <span className="font-medium text-foreground/80">VALID</span>,{" "}
+            Status values follow the verified gateway result:{" "}
+            <span className="font-medium text-foreground/80">VALID</span>,{" "}
             <span className="font-medium text-foreground/80">FAILED</span>, or{" "}
             <span className="font-medium text-foreground/80">CANCELLED</span>.
           </p>
-        </CardContent>
-      </Card>
+        </>
+      )}
     </div>
   );
 }
-

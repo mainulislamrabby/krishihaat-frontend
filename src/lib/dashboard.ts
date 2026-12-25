@@ -8,6 +8,46 @@
 
 export type PaymentStatus = "unpaid" | "paid" | "refund_pending";
 
+/** Gateway payment record statuses (Payment.status — never Order.paymentStatus). */
+export type GatewayPaymentStatus = "VALID" | "FAILED" | "CANCELLED";
+
+/** One record from `GET /api/payments/my` (server-managed fields only). */
+export type PaymentRecord = {
+  _id: string;
+  orderId: string;
+  tranId: string;
+  valId?: string;
+  amount: number;
+  currency: string;
+  status: GatewayPaymentStatus;
+  cardType?: string;
+  buyerEmail: string;
+  operatorEmail: string;
+  cropName: string;
+  batchId?: string;
+  createdAt: string;
+};
+
+export type PaymentsResponse = {
+  payments: PaymentRecord[];
+  total: number;
+  page: number;
+  totalPages: number;
+};
+
+export const GATEWAY_STATUS_LABELS: Record<GatewayPaymentStatus, string> = {
+  VALID: "VALID",
+  FAILED: "FAILED",
+  CANCELLED: "CANCELLED",
+};
+
+export const GATEWAY_STATUS_BADGE_CLASS: Record<GatewayPaymentStatus, string> = {
+  VALID: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300",
+  FAILED: "border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+  CANCELLED:
+    "border-stone-200 bg-stone-100 text-stone-700 dark:border-stone-800 dark:bg-stone-900/60 dark:text-stone-300",
+};
+
 export type OrderRecord = {
   _id: string;
   batchId: string;

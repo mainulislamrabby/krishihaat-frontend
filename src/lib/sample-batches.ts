@@ -22,6 +22,8 @@ export type SampleBatch = {
   harvestDate: string;
   /** Price per kilogram in BDT. */
   pricePerKg: number;
+  /** Per-order delivery charge in BDT (live batches: real server value). */
+  deliveryCharge: number;
   /** Available quantity in kilograms. */
   availableKg: number;
   /**
@@ -55,6 +57,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     district: "Rajshahi",
     harvestDate: "2027-06-05",
     pricePerKg: 120,
+    deliveryCharge: 60,
     availableKg: 1500,
     totalKg: 2000,
     minOrderKg: 5,
@@ -77,6 +80,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     district: "Dinajpur",
     harvestDate: "2027-06-15",
     pricePerKg: 220,
+    deliveryCharge: 70,
     availableKg: 800,
     totalKg: 1000,
     minOrderKg: 2,
@@ -99,6 +103,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     district: "Bogura",
     harvestDate: "2027-01-20",
     pricePerKg: 135,
+    deliveryCharge: 90,
     availableKg: 2000,
     totalKg: 2500,
     minOrderKg: 10,
@@ -121,6 +126,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     district: "Bagerhat",
     harvestDate: "2027-04-28",
     pricePerKg: 950,
+    deliveryCharge: 50,
     availableKg: 120,
     totalKg: 150,
     minOrderKg: 1,
@@ -143,6 +149,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     district: "Jashore",
     harvestDate: "2027-01-10",
     pricePerKg: 55,
+    deliveryCharge: 40,
     availableKg: 600,
     totalKg: 800,
     minOrderKg: 2,
@@ -165,6 +172,7 @@ export const SAMPLE_BATCHES: SampleBatch[] = [
     district: "Rangpur",
     harvestDate: "2027-03-05",
     pricePerKg: 32,
+    deliveryCharge: 80,
     availableKg: 5000,
     totalKg: 6000,
     minOrderKg: 20,
