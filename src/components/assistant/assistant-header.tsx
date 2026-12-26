@@ -3,8 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { Reveal } from "@/components/home/reveal";
 
 /**
- * A. Assistant header — welcoming intro plus an honest preview status
- * indicator (never a fake "AI online" badge).
+ * A. Assistant header — welcoming intro plus a status badge describing
+ * what the connected assistant actually does.
  */
 export function AssistantHeader() {
   return (
@@ -40,9 +40,9 @@ export function AssistantHeader() {
         <Reveal onMount delay={0.24}>
           <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
             Ask about upcoming harvest batches, pre-ordering, and the crops
-            growing this season. The assistant is designed to help you explore
-            harvest-related information in plain language — before it is
-            connected to a real AI model.
+            growing this season. The assistant helps you explore
+            harvest-related information in plain language, using current
+            listings from the platform.
           </p>
         </Reveal>
 
@@ -52,7 +52,7 @@ export function AssistantHeader() {
             className="mt-5 gap-1.5 border-accent/70 bg-accent/10 px-3 py-1.5 text-xs font-medium text-foreground/85"
           >
             <Info className="size-3.5 text-accent-foreground" aria-hidden="true" />
-            Preview interface — AI integration is coming in a later stage
+            AI assistant — answers from live harvest listings
           </Badge>
         </Reveal>
       </div>

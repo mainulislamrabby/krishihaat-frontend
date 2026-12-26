@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Sprout, Trash2 } from "lucide-react";
+import { Loader2, Sprout, Trash2 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -32,6 +32,8 @@ type ChatInterfaceProps = {
   onSend: () => void;
   /** Resets the conversation to the initial welcome message. */
   onClear: () => void;
+  /** True while a reply is being fetched — shows the typing indicator. */
+  isSending?: boolean;
   /** Ref used by suggested questions to scroll the panel into view. */
   panelRef?: RefObject<HTMLDivElement | null>;
   /** Capabilities card rendered beside the chat on desktop. */
@@ -45,6 +47,7 @@ export function ChatInterface({
   onInputChange,
   onSend,
   onClear,
+  isSending = false,
   panelRef,
   children,
 }: ChatInterfaceProps) {
@@ -62,7 +65,7 @@ export function ChatInterface({
       top: el.scrollHeight,
       behavior: reduceMotion ? "auto" : "smooth",
     });
-  }, [messages.length]);
+  }, [messages.length, isSending]);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
@@ -82,7 +85,7 @@ export function ChatInterface({
               Harvest Assistant
             </h2>
             <p className="truncate text-xs text-muted-foreground">
-              Local preview · no AI model connected
+              AI assistant · answers from live harvest data
             </p>
           </div>
 
@@ -141,11 +144,32 @@ export function ChatInterface({
               {messages.map((message) => (
                 <ChatMessage key={message.id} message={message} />
               ))}
+              {isSending && (
+                <li className="flex items-end gap-2.5">
+                  <Avatar size="sm" aria-hidden="true">
+                    <AvatarFallback className="bg-primary/15 text-primary">
+                      <Sprout className="size-3.5" />
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex items-center gap-2 rounded-2xl rounded-bl-sm bg-muted px-4 py-2.5 text-sm text-muted-foreground">
+                    <Loader2
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Assistant is thinking…</span>
+                  </div>
+                </li>
+              )}
             </ul>
           </div>
         </CardContent>
 
-        <ChatInput value={inputValue} onChange={onInputChange} onSend={onSend} />
+        <ChatInput
+          value={inputValue}
+          onChange={onInputChange}
+          onSend={onSend}
+          disabled={isSending}
+        />
       </Card>
 
       {children}

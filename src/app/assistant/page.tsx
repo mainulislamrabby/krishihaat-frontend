@@ -6,7 +6,7 @@ import { AssistantWorkspace } from "@/components/assistant/assistant-workspace";
 export const metadata: Metadata = {
   title: "AI Assistant | KrishiHaat",
   description:
-    "Preview the KrishiHaat Harvest Assistant — try suggested questions about harvest batches and pre-orders. The AI integration will be connected in a later development stage.",
+    "Ask the KrishiHaat Harvest Assistant about crops, harvest batches, and pre-orders — answers use current listings from the platform.",
 };
 
 export default function AssistantPage() {

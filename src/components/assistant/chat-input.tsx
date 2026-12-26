@@ -1,7 +1,7 @@
 "use client";
 
 import { type KeyboardEvent } from "react";
-import { Send } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -10,11 +10,13 @@ type ChatInputProps = {
   onChange: (value: string) => void;
   /** Invoked for Enter, the send button, and empty states are filtered here. */
   onSend: () => void;
+  /** True while a reply is pending — blocks input and duplicate sends. */
+  disabled?: boolean;
 };
 
 /** D. Chat input — Enter sends, Shift+Enter adds a newline. */
-export function ChatInput({ value, onChange, onSend }: ChatInputProps) {
-  const canSend = value.trim().length > 0;
+export function ChatInput({ value, onChange, onSend, disabled = false }: ChatInputProps) {
+  const canSend = !disabled && value.trim().length > 0;
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey) return;
@@ -46,6 +48,7 @@ export function ChatInput({ value, onChange, onSend }: ChatInputProps) {
             onKeyDown={handleKeyDown}
             placeholder="Ask about harvest batches, pre-orders, or crops…"
             aria-describedby="chat-message-hint"
+            disabled={disabled}
             className="max-h-40 resize-none bg-background"
           />
           <p
@@ -62,8 +65,14 @@ export function ChatInput({ value, onChange, onSend }: ChatInputProps) {
           className="h-11 shrink-0 px-4"
           aria-label="Send message"
         >
-          <Send aria-hidden="true" />
-          <span className="hidden sm:inline">Send</span>
+          {disabled ? (
+            <Loader2 className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Send aria-hidden="true" />
+          )}
+          <span className="hidden sm:inline">
+            {disabled ? "Sending…" : "Send"}
+          </span>
         </Button>
       </div>
     </form>

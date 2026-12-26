@@ -1,5 +1,4 @@
 import { BookOpen, PackageCheck, ShoppingBasket, Wheat } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Reveal } from "@/components/home/reveal";
 
@@ -27,8 +26,8 @@ const CAPABILITIES = [
 ];
 
 /**
- * G. Supporting information — explicitly framed as *planned* capabilities,
- * never as working AI features.
+ * G. Supporting information — what the connected assistant can help with.
+ * It only answers questions; it cannot place or manage orders.
  */
 export function AssistantCapabilities() {
   return (
@@ -40,12 +39,11 @@ export function AssistantCapabilities() {
               id="capabilities-heading"
               className="text-sm font-semibold text-foreground"
             >
-              Planned assistant capabilities
+              Assistant capabilities
             </h2>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Not available in this preview — these are directions the
-              assistant may take once AI integration is connected in a later
-              stage.
+              The assistant answers questions about these topics. It
+              cannot place, modify, or cancel orders for you.
             </p>
           </CardHeader>
           <CardContent className="px-5">
@@ -59,16 +57,8 @@ export function AssistantCapabilities() {
                     <Icon className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm leading-snug font-medium text-foreground">
-                        {title}
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className="h-5 px-1.5 text-[10px] font-medium text-muted-foreground"
-                      >
-                        Planned
-                      </Badge>
+                    <span className="text-sm leading-snug font-medium text-foreground">
+                      {title}
                     </span>
                     <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
                       {description}

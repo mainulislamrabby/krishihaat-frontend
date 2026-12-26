@@ -26,12 +26,14 @@ const SUGGESTIONS: { icon: LucideIcon; question: string }[] = [
 ];
 
 type SuggestedQuestionsProps = {
-  /** Sends the chosen question through the local preview interaction. */
+  /** Sends the chosen question as the next chat message. */
   onPick: (question: string) => void;
+  /** True while a reply is pending — cards become inert. */
+  disabled?: boolean;
 };
 
 /** B. Suggested question cards that feed the chat below. */
-export function SuggestedQuestions({ onPick }: SuggestedQuestionsProps) {
+export function SuggestedQuestions({ onPick, disabled = false }: SuggestedQuestionsProps) {
   return (
     <section aria-labelledby="suggested-heading">
       <Reveal>
@@ -43,7 +45,7 @@ export function SuggestedQuestions({ onPick }: SuggestedQuestionsProps) {
             Suggested questions
           </h2>
           <p className="text-xs text-muted-foreground">
-            Choose a question to try the preview
+            Choose a question to ask the assistant
           </p>
         </div>
 
@@ -52,8 +54,9 @@ export function SuggestedQuestions({ onPick }: SuggestedQuestionsProps) {
             <button
               key={question}
               type="button"
+              disabled={disabled}
               onClick={() => onPick(question)}
-              className="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition outline-none hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition outline-none hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60"
             >
               <span
                 aria-hidden="true"

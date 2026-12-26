@@ -1,10 +1,10 @@
 /**
- * Local preview logic for the KrishiHaat AI Assistant.
+ * Shared chat types and message helpers for the KrishiHaat AI Assistant.
  *
- * Nothing in this file calls an API. The assistant replies are static,
- * honest copy that explains the preview state — no fake AI generation,
- * no artificial network delay, no claims of a Gemini connection.
- * When Gemini is integrated later, only this module needs to be replaced.
+ * Conversation state lives in the workspace component and is sent to
+ * the backend (POST /api/ai/chat) per request — nothing here calls an
+ * API or persists anything. The welcome message keeps a fixed
+ * timestamp of 0 so server-rendered HTML hydrates cleanly.
  */
 
 export type ChatRole = "user" | "assistant";
@@ -18,11 +18,7 @@ export type ChatMessage = {
 };
 
 export const WELCOME_CONTENT =
-  "Hi! I'm the KrishiHaat Harvest Assistant. I'm designed to help you explore harvest-related information — upcoming batches, pre-order guidance, and how the platform works. Pick one of the suggested questions below or type your own to try the preview.";
-
-/** Honest reply shown for every submitted message until an AI is connected. */
-export const PREVIEW_RESPONSE =
-  "Thanks for your question! The KrishiHaat AI Assistant is currently a preview interface. Gemini integration will be connected in a later development stage.";
+  "Hi! I'm the KrishiHaat Harvest Assistant. I can help you explore harvest-related information — upcoming batches, pre-order guidance, and how the platform works. Pick one of the suggested questions below or type your own.";
 
 let messageCounter = 0;
 
@@ -37,9 +33,9 @@ export function createMessage(role: ChatRole, content: string): ChatMessage {
 }
 
 /**
- * Conversation state used on mount and after clearing the chat.
- * The welcome message has a fixed timestamp (0 = not timestamped) so the
- * server-rendered HTML hydrates cleanly without Date.now() mismatches.
+ * Initial conversation state (the welcome message). Its timestamp is
+ * fixed at 0 (= not timestamped) so hydration stays clean; callers
+ * exclude timestamp-0 messages when building API payloads.
  */
 export function createInitialMessages(): ChatMessage[] {
   return [
@@ -50,11 +46,6 @@ export function createInitialMessages(): ChatMessage[] {
       timestamp: 0,
     },
   ];
-}
-
-/** The static preview reply appended right after a user message. */
-export function createPreviewReply(): ChatMessage {
-  return createMessage("assistant", PREVIEW_RESPONSE);
 }
 
 export function formatTimestamp(timestamp: number): string {
