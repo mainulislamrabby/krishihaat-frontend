@@ -1,24 +1,38 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ListFilter, RefreshCw, RotateCcw, SearchX, Sprout } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  ListFilter,
+  RefreshCw,
+  RotateCcw,
+  SearchX,
+  Sprout,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BatchCard } from "@/components/home/batch-card";
 import { Reveal } from "@/components/home/reveal";
-import { type SampleBatch } from "@/lib/sample-batches";
-import { fetchPublicBatches, toDisplayBatch } from "@/lib/batches";
+import { STATUS_LABEL, type BatchStatus, type SampleBatch } from "@/lib/sample-batches";
+import {
+  fetchPublicBatches,
+  toDisplayBatch,
+  type BatchListParams,
+  type BatchSortKey,
+} from "@/lib/batches";
 import { cn } from "cn";
-import { FilterToolbar, type SortKey } from "./filter-toolbar";
+import { FilterToolbar } from "./filter-toolbar";
 
 /**
- * Live harvest-batch explorer (Task 14, Step 6).
+ * Live harvest-batch explorer (Challenge 1: server-side search/filter/sort).
  *
- * Replaces the static showcase list with the real public backend
- * (`GET /api/batches`). The toolbar, cards, filters and sorting are the
- * existing components — only the data source and the loading/error/empty
- * states are new.
+ * Search, category, district and sort criteria live in the URL and are sent
+ * to GET /api/batches as query parameters. The backend performs the matching
+ * and ordering in MongoDB; the UI renders the returned list in server order.
+ * An unfiltered request supplies stable dropdown options and the published
+ * batch count so active filters never remove their own choices.
  */
 
 type LoadState =
@@ -26,124 +40,255 @@ type LoadState =
   | { status: "error"; message: string }
   | { status: "ready"; batches: SampleBatch[] };
 
-function sortBatches(batches: readonly SampleBatch[], sort: SortKey) {
-  const list = [...batches];
-  switch (sort) {
-    case "earliest":
-      return list.sort((a, b) => a.harvestDate.localeCompare(b.harvestDate));
-    case "price-asc":
-      return list.sort((a, b) => a.pricePerKg - b.pricePerKg);
-    case "price-desc":
-      return list.sort((a, b) => b.pricePerKg - a.pricePerKg);
-    case "newest":
-      return list.sort((a, b) => b.harvestDate.localeCompare(a.harvestDate));
-  }
+type OptionsState = {
+  districts: string[];
+  categories: string[];
+  statuses: BatchStatus[];
+  totalPublished: number | null;
+};
+
+type Criteria = {
+  search: string;
+  category: string;
+  district: string;
+  status: string;
+  sort: BatchSortKey;
+};
+
+const DEFAULT_SORT: BatchSortKey = "newest";
+const SEARCH_DEBOUNCE_MS = 300;
+
+const EMPTY_OPTIONS: OptionsState = {
+  districts: [],
+  categories: [],
+  statuses: [],
+  totalPublished: null,
+};
+
+function isBatchSortKey(value: string | null): value is BatchSortKey {
+  return (
+    value === "newest" ||
+    value === "earliest" ||
+    value === "price-asc" ||
+    value === "price-desc"
+  );
+}
+
+/** Parse URL search params into sanitized UI criteria. */
+function readCriteria(params: URLSearchParams): Criteria {
+  return {
+    search: (params.get("search") ?? "").trim(),
+    category: params.get("category") ?? "all",
+    district: params.get("district") ?? "all",
+    status: params.get("status") ?? "all",
+    sort: isBatchSortKey(params.get("sort")) ? (params.get("sort") as BatchSortKey) : DEFAULT_SORT,
+  };
+}
+
+/** Only search, category, district and sort are sent to the backend. */
+function toApiParams(criteria: Criteria): BatchListParams {
+  return {
+    ...(criteria.search ? { search: criteria.search } : {}),
+    ...(criteria.category !== "all" ? { category: criteria.category } : {}),
+    ...(criteria.district !== "all" ? { district: criteria.district } : {}),
+    sort: criteria.sort,
+  };
 }
 
 export function BatchesExplorer() {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
-  const [reloadKey, setReloadKey] = useState(0);
-  const [query, setQuery] = useState("");
-  const [district, setDistrict] = useState("all");
-  const [category, setCategory] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [sort, setSort] = useState<SortKey>("newest");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const canonicalQuery = searchParams.toString();
+  const criteria = useMemo(
+    () => readCriteria(new URLSearchParams(canonicalQuery)),
+    [canonicalQuery],
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setState({ status: "loading" });
-      try {
-        const docs = await fetchPublicBatches();
-        if (cancelled) return;
-        setState({ status: "ready", batches: docs.map(toDisplayBatch) });
-      } catch (err) {
-        if (cancelled) return;
-        setState({
-          status: "error",
-          message:
-            err instanceof Error
-              ? err.message
-              : "Something went wrong while loading harvest batches.",
-        });
+  const [result, setResult] = useState<{ key: string; state: LoadState }>({
+    key: "",
+    state: { status: "loading" },
+  });
+  const [options, setOptions] = useState<OptionsState>(EMPTY_OPTIONS);
+  const [reloadKey, setReloadKey] = useState(0);
+  // Local typing draft is tied to the URL value it was typed against, so
+  // Back/Forward navigation automatically supersedes it without an effect.
+  const [draftSearch, setDraftSearch] = useState<{
+    urlSearch: string;
+    value: string;
+  } | null>(null);
+  const searchInput =
+    draftSearch && draftSearch.urlSearch === criteria.search
+      ? draftSearch.value
+      : criteria.search;
+
+  const fetchKey = `${canonicalQuery}|${reloadKey}`;
+  const state: LoadState = useMemo(
+    () => (result.key === fetchKey ? result.state : { status: "loading" }),
+    [result, fetchKey],
+  );
+
+  const updateParams = useCallback(
+    (patch: Partial<Record<"search" | "category" | "district" | "status" | "sort", string>>) => {
+      const next = new URLSearchParams(canonicalQuery);
+      for (const [key, value] of Object.entries(patch)) {
+        const trimmed = value?.trim() ?? "";
+        if (!trimmed || trimmed === "all" || (key === "sort" && trimmed === DEFAULT_SORT)) {
+          next.delete(key);
+        } else {
+          next.set(key, trimmed);
+        }
       }
-    }
-    void load();
+      const qs = next.toString();
+      router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [canonicalQuery, pathname, router],
+  );
+
+  // Debounce typing so URLs and backend requests stay bounded.
+  useEffect(() => {
+    if (searchInput === criteria.search) return;
+    const timer = setTimeout(() => {
+      updateParams({ search: searchInput });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput, criteria.search, updateParams]);
+
+  const apiParams = useMemo(() => toApiParams(criteria), [criteria]);
+
+  // Server-fetched results for the active URL criteria.
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    fetchPublicBatches(apiParams, controller.signal)
+      .then((docs) => {
+        if (cancelled) return;
+        setResult({
+          key: fetchKey,
+          state: { status: "ready", batches: docs.map(toDisplayBatch) },
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setResult({
+          key: fetchKey,
+          state: {
+            status: "error",
+            message:
+              err instanceof Error
+                ? err.message
+                : "Something went wrong while loading harvest batches.",
+          },
+        });
+      });
     return () => {
       cancelled = true;
+      controller.abort();
+    };
+  }, [apiParams, fetchKey]);
+
+  // Unfiltered request keeps filter dropdown options complete and stable.
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    fetchPublicBatches(undefined, controller.signal)
+      .then((docs) => {
+        if (cancelled) return;
+        const display = docs.map(toDisplayBatch);
+        setOptions({
+          districts: [...new Set(display.map((b) => b.district))].sort(),
+          categories: [...new Set(display.map((b) => b.category))].sort(),
+          statuses: [...new Set(display.map((b) => b.status))],
+          totalPublished: display.length,
+        });
+      })
+      .catch(() => {
+        // Keep existing options if the options request fails; results show retry.
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
     };
   }, [reloadKey]);
 
-  const batches = useMemo(
-    () => (state.status === "ready" ? state.batches : []),
-    [state],
-  );
-  const TOTAL = batches.length;
+  const results = useMemo(() => {
+    if (state.status !== "ready") return [];
+    return criteria.status === "all"
+      ? state.batches
+      : state.batches.filter((batch) => batch.status === criteria.status);
+  }, [state, criteria.status]);
 
-  /** Filter options derived from the loaded data (kept in sync automatically). */
-  const DISTRICTS = useMemo(
-    () => [...new Set(batches.map((batch) => batch.district))].sort(),
-    [batches],
+  // Include the currently selected value so Select never shows a blank label.
+  const districts = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...options.districts,
+          ...(criteria.district !== "all" ? [criteria.district] : []),
+        ]),
+      ].sort(),
+    [options.districts, criteria.district],
   );
-  const CATEGORIES = useMemo(
-    () => [...new Set(batches.map((batch) => batch.category))].sort(),
-    [batches],
+  const categories = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...options.categories,
+          ...(criteria.category !== "all" ? [criteria.category] : []),
+        ]),
+      ].sort(),
+    [options.categories, criteria.category],
   );
-  const STATUSES = useMemo(
-    () => [...new Set(batches.map((batch) => batch.status))],
-    [batches],
+  const statuses = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...options.statuses,
+          ...(criteria.status !== "all"
+            ? [criteria.status as BatchStatus]
+            : []),
+        ]),
+      ].filter((s): s is BatchStatus => s in STATUS_LABEL),
+    [options.statuses, criteria.status],
   );
 
   const hasActiveFilters =
-    query.trim() !== "" ||
-    district !== "all" ||
-    category !== "all" ||
-    status !== "all";
-
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    const matching = batches.filter((batch) => {
-      if (district !== "all" && batch.district !== district) return false;
-      if (category !== "all" && batch.category !== category) return false;
-      if (status !== "all" && batch.status !== status) return false;
-      if (term === "") return true;
-      return (
-        batch.title.toLowerCase().includes(term) ||
-        batch.crop.toLowerCase().includes(term) ||
-        batch.farm.toLowerCase().includes(term)
-      );
-    });
-    return sortBatches(matching, sort);
-  }, [batches, query, district, category, status, sort]);
+    criteria.search !== "" ||
+    criteria.district !== "all" ||
+    criteria.category !== "all" ||
+    criteria.status !== "all";
 
   const clearFilters = () => {
-    setQuery("");
-    setDistrict("all");
-    setCategory("all");
-    setStatus("all");
-    setSort("newest");
+    setDraftSearch(null);
+    updateParams({
+      search: "",
+      district: "",
+      category: "",
+      status: "",
+      sort: "",
+    });
   };
 
-  const resultsLabel = hasActiveFilters
-    ? `Showing ${filtered.length} of ${TOTAL} harvest batches`
-    : `Showing ${TOTAL} harvest batch${TOTAL === 1 ? "" : "es"}`;
+  const resultsLabel = `Showing ${results.length} harvest batch${results.length === 1 ? "" : "es"}`;
 
   return (
     <>
       <FilterToolbar
-        query={query}
-        onQueryChange={setQuery}
-        district={district}
-        onDistrictChange={setDistrict}
-        districts={DISTRICTS}
-        category={category}
-        onCategoryChange={setCategory}
-        categories={CATEGORIES}
-        status={status}
-        onStatusChange={setStatus}
-        statuses={STATUSES}
-        sort={sort}
-        onSortChange={setSort}
+        query={searchInput}
+        onQueryChange={(value) =>
+          setDraftSearch({ urlSearch: criteria.search, value })
+        }
+        district={criteria.district}
+        onDistrictChange={(value) => updateParams({ district: value })}
+        districts={districts}
+        category={criteria.category}
+        onCategoryChange={(value) => updateParams({ category: value })}
+        categories={categories}
+        status={criteria.status}
+        onStatusChange={(value) => updateParams({ status: value })}
+        statuses={statuses}
+        sort={criteria.sort}
+        onSortChange={(value) => updateParams({ sort: value })}
         onClear={clearFilters}
       />
 
@@ -199,7 +344,7 @@ export function BatchesExplorer() {
             Try again
           </Button>
         </div>
-      ) : TOTAL === 0 ? (
+      ) : results.length === 0 && options.totalPublished === 0 ? (
         <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-16 text-center">
           <span className="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Sprout className="size-7" aria-hidden="true" />
@@ -218,7 +363,7 @@ export function BatchesExplorer() {
             Back to home
           </Link>
         </div>
-      ) : filtered.length === 0 ? (
+      ) : results.length === 0 ? (
         <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-16 text-center">
           <span className="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
             <SearchX className="size-7" aria-hidden="true" />
@@ -239,7 +384,7 @@ export function BatchesExplorer() {
       ) : (
         <>
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((batch, index) => (
+            {results.map((batch, index) => (
               <Reveal
                 key={batch.id}
                 delay={(index % 3) * 0.08}

@@ -40,6 +40,17 @@ export type ApiBatchDoc = {
   createdAt?: string;
 };
 
+/** Sort options shared by the public list API and the toolbar. */
+export type BatchSortKey = "newest" | "earliest" | "price-asc" | "price-desc";
+
+/** Optional server-side search/filter/sort criteria for GET /api/batches. */
+export type BatchListParams = {
+  search?: string;
+  category?: string;
+  district?: string;
+  sort?: BatchSortKey;
+};
+
 /** Result of a single-batch lookup: found, missing (404) or transport error. */
 export type BatchLookup =
   | { outcome: "found"; batch: ApiBatchDoc }
@@ -90,11 +101,30 @@ export function toDisplayBatch(doc: ApiBatchDoc): SampleBatch {
   };
 }
 
-/** Fetch every publicly listed (open) batch. Throws on transport failure. */
-export async function fetchPublicBatches(): Promise<ApiBatchDoc[]> {
-  const res = await fetch(`${API_BASE_URL}/api/batches`, {
-    cache: "no-store",
-  });
+/**
+ * Fetch publicly listed (open) batches, optionally with server-side
+ * search/filter/sort criteria. No-arg calls keep the original behavior.
+ * Throws on transport or API failure; pass an AbortSignal to cancel.
+ */
+export async function fetchPublicBatches(
+  params?: BatchListParams,
+  signal?: AbortSignal,
+): Promise<ApiBatchDoc[]> {
+  const qs = new URLSearchParams();
+  if (params?.search?.trim()) qs.set("search", params.search.trim());
+  if (params?.category && params.category !== "all") {
+    qs.set("category", params.category);
+  }
+  if (params?.district && params.district !== "all") {
+    qs.set("district", params.district);
+  }
+  if (params?.sort) qs.set("sort", params.sort);
+
+  const query = qs.toString();
+  const res = await fetch(
+    `${API_BASE_URL}/api/batches${query ? `?${query}` : ""}`,
+    { cache: "no-store", signal },
+  );
   if (!res.ok) {
     throw new Error("The server couldn't return the batch list right now.");
   }
