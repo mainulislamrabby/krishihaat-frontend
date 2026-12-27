@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  ChevronLeft,
+  ChevronRight,
   ListFilter,
   RefreshCw,
   RotateCcw,
@@ -17,7 +19,8 @@ import { BatchCard } from "@/components/home/batch-card";
 import { Reveal } from "@/components/home/reveal";
 import { STATUS_LABEL, type BatchStatus, type SampleBatch } from "@/lib/sample-batches";
 import {
-  fetchPublicBatches,
+  fetchBatchOptions,
+  fetchBatchesPage,
   toDisplayBatch,
   type BatchListParams,
   type BatchSortKey,
@@ -26,19 +29,26 @@ import { cn } from "cn";
 import { FilterToolbar } from "./filter-toolbar";
 
 /**
- * Live harvest-batch explorer (Challenge 1: server-side search/filter/sort).
+ * Live harvest-batch explorer (Challenges 1 & 3: server-side search/filter/
+ * sort/pagination).
  *
- * Search, category, district and sort criteria live in the URL and are sent
- * to GET /api/batches as query parameters. The backend performs the matching
- * and ordering in MongoDB; the UI renders the returned list in server order.
- * An unfiltered request supplies stable dropdown options and the published
+ * Search, category, district, sort and page criteria live in the URL and are
+ * sent to GET /api/batches as query parameters. The backend performs matching,
+ * ordering and pagination in MongoDB; the UI renders only the returned page.
+ * GET /api/batches/options supplies stable dropdown options and the published
  * batch count so active filters never remove their own choices.
  */
 
 type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; batches: SampleBatch[] };
+  | {
+      status: "ready";
+      batches: SampleBatch[];
+      total: number;
+      page: number;
+      totalPages: number;
+    };
 
 type OptionsState = {
   districts: string[];
@@ -53,6 +63,7 @@ type Criteria = {
   district: string;
   status: string;
   sort: BatchSortKey;
+  page: number;
 };
 
 const DEFAULT_SORT: BatchSortKey = "newest";
@@ -76,22 +87,25 @@ function isBatchSortKey(value: string | null): value is BatchSortKey {
 
 /** Parse URL search params into sanitized UI criteria. */
 function readCriteria(params: URLSearchParams): Criteria {
+  const rawPage = Number(params.get("page"));
   return {
     search: (params.get("search") ?? "").trim(),
     category: params.get("category") ?? "all",
     district: params.get("district") ?? "all",
     status: params.get("status") ?? "all",
     sort: isBatchSortKey(params.get("sort")) ? (params.get("sort") as BatchSortKey) : DEFAULT_SORT,
+    page: Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1,
   };
 }
 
-/** Only search, category, district and sort are sent to the backend. */
+/** Only server-supported criteria (including page) are sent to the backend. */
 function toApiParams(criteria: Criteria): BatchListParams {
   return {
     ...(criteria.search ? { search: criteria.search } : {}),
     ...(criteria.category !== "all" ? { category: criteria.category } : {}),
     ...(criteria.district !== "all" ? { district: criteria.district } : {}),
     sort: criteria.sort,
+    page: criteria.page,
   };
 }
 
@@ -129,11 +143,30 @@ export function BatchesExplorer() {
   );
 
   const updateParams = useCallback(
-    (patch: Partial<Record<"search" | "category" | "district" | "status" | "sort", string>>) => {
+    (
+      patch: Partial<
+        Record<
+          "search" | "category" | "district" | "status" | "sort" | "page",
+          string
+        >
+      >,
+    ) => {
       const next = new URLSearchParams(canonicalQuery);
+      // Any search/filter/sort change resets pagination to page 1.
+      const isCriteriaChange = ["search", "category", "district", "status", "sort"].some(
+        (key) => key in patch,
+      );
+      if (isCriteriaChange && !("page" in patch)) {
+        next.delete("page");
+      }
       for (const [key, value] of Object.entries(patch)) {
         const trimmed = value?.trim() ?? "";
-        if (!trimmed || trimmed === "all" || (key === "sort" && trimmed === DEFAULT_SORT)) {
+        if (
+          !trimmed ||
+          trimmed === "all" ||
+          (key === "sort" && trimmed === DEFAULT_SORT) ||
+          (key === "page" && trimmed === "1")
+        ) {
           next.delete(key);
         } else {
           next.set(key, trimmed);
@@ -160,12 +193,18 @@ export function BatchesExplorer() {
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
-    fetchPublicBatches(apiParams, controller.signal)
-      .then((docs) => {
+    fetchBatchesPage(apiParams, controller.signal)
+      .then((page) => {
         if (cancelled) return;
         setResult({
           key: fetchKey,
-          state: { status: "ready", batches: docs.map(toDisplayBatch) },
+          state: {
+            status: "ready",
+            batches: page.batches.map(toDisplayBatch),
+            total: page.total,
+            page: page.page,
+            totalPages: page.totalPages,
+          },
         });
       })
       .catch((err) => {
@@ -187,19 +226,18 @@ export function BatchesExplorer() {
     };
   }, [apiParams, fetchKey]);
 
-  // Unfiltered request keeps filter dropdown options complete and stable.
+  // Open-only metadata keeps filter dropdown options complete and stable.
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
-    fetchPublicBatches(undefined, controller.signal)
-      .then((docs) => {
+    fetchBatchOptions(controller.signal)
+      .then((meta) => {
         if (cancelled) return;
-        const display = docs.map(toDisplayBatch);
         setOptions({
-          districts: [...new Set(display.map((b) => b.district))].sort(),
-          categories: [...new Set(display.map((b) => b.category))].sort(),
-          statuses: [...new Set(display.map((b) => b.status))],
-          totalPublished: display.length,
+          districts: meta.districts,
+          categories: meta.categories,
+          statuses: ["pre-order-open"],
+          totalPublished: meta.totalPublished,
         });
       })
       .catch(() => {
@@ -269,7 +307,9 @@ export function BatchesExplorer() {
     });
   };
 
-  const resultsLabel = `Showing ${results.length} harvest batch${results.length === 1 ? "" : "es"}`;
+  const serverTotal = state.status === "ready" ? state.total : 0;
+  const serverTotalPages = state.status === "ready" ? state.totalPages : 1;
+  const resultsLabel = `Showing ${results.length} of ${serverTotal} harvest batch${serverTotal === 1 ? "" : "es"}`;
 
   return (
     <>
@@ -376,10 +416,22 @@ export function BatchesExplorer() {
             filters. Try adjusting them, or clear everything to browse all
             upcoming harvests.
           </p>
-          <Button type="button" className="mt-6" onClick={clearFilters}>
-            <RotateCcw className="size-4" aria-hidden="true" />
-            Clear all filters
-          </Button>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {criteria.page > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => updateParams({ page: "" })}
+              >
+                <ChevronLeft className="size-4" aria-hidden="true" />
+                Back to page 1
+              </Button>
+            )}
+            <Button type="button" onClick={clearFilters}>
+              <RotateCcw className="size-4" aria-hidden="true" />
+              Clear all filters
+            </Button>
+          </div>
         </div>
       ) : (
         <>
@@ -394,6 +446,42 @@ export function BatchesExplorer() {
               </Reveal>
             ))}
           </div>
+
+          {serverTotalPages > 1 && (
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                Showing {results.length} of {serverTotal} harvest batch
+                {serverTotal === 1 ? "" : "es"} · Page {criteria.page} of{" "}
+                {serverTotalPages}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={criteria.page <= 1}
+                  onClick={() =>
+                    updateParams({ page: String(criteria.page - 1) })
+                  }
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={criteria.page >= serverTotalPages}
+                  onClick={() =>
+                    updateParams({ page: String(criteria.page + 1) })
+                  }
+                >
+                  Next
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          )}
 
           <p className="mt-10 text-center text-xs text-muted-foreground">
             Live batches published by verified KrishiHaat farmers.

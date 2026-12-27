@@ -43,12 +43,28 @@ export type ApiBatchDoc = {
 /** Sort options shared by the public list API and the toolbar. */
 export type BatchSortKey = "newest" | "earliest" | "price-asc" | "price-desc";
 
-/** Optional server-side search/filter/sort criteria for GET /api/batches. */
+/** Optional server-side search/filter/sort/pagination criteria for GET /api/batches. */
 export type BatchListParams = {
   search?: string;
   category?: string;
   district?: string;
   sort?: BatchSortKey;
+  page?: number;
+};
+
+/** Paginated response from GET /api/batches (Challenge 3). */
+export type BatchListResponse = {
+  batches: ApiBatchDoc[];
+  total: number;
+  page: number;
+  totalPages: number;
+};
+
+/** Open-only dropdown metadata from GET /api/batches/options. */
+export type BatchOptions = {
+  districts: string[];
+  categories: string[];
+  totalPublished: number;
 };
 
 /** Result of a single-batch lookup: found, missing (404) or transport error. */
@@ -101,15 +117,8 @@ export function toDisplayBatch(doc: ApiBatchDoc): SampleBatch {
   };
 }
 
-/**
- * Fetch publicly listed (open) batches, optionally with server-side
- * search/filter/sort criteria. No-arg calls keep the original behavior.
- * Throws on transport or API failure; pass an AbortSignal to cancel.
- */
-export async function fetchPublicBatches(
-  params?: BatchListParams,
-  signal?: AbortSignal,
-): Promise<ApiBatchDoc[]> {
+/** Serialize supported public batch query criteria. */
+function serializeBatchQuery(params?: BatchListParams): string {
   const qs = new URLSearchParams();
   if (params?.search?.trim()) qs.set("search", params.search.trim());
   if (params?.category && params.category !== "all") {
@@ -119,8 +128,16 @@ export async function fetchPublicBatches(
     qs.set("district", params.district);
   }
   if (params?.sort) qs.set("sort", params.sort);
+  if (params?.page && params.page > 1) qs.set("page", String(params.page));
+  return qs.toString();
+}
 
-  const query = qs.toString();
+/** Fetch one page of public open batches with authoritative metadata. */
+export async function fetchBatchesPage(
+  params?: BatchListParams,
+  signal?: AbortSignal,
+): Promise<BatchListResponse> {
+  const query = serializeBatchQuery(params);
   const res = await fetch(
     `${API_BASE_URL}/api/batches${query ? `?${query}` : ""}`,
     { cache: "no-store", signal },
@@ -128,8 +145,62 @@ export async function fetchPublicBatches(
   if (!res.ok) {
     throw new Error("The server couldn't return the batch list right now.");
   }
-  const payload = (await res.json()) as { batches?: ApiBatchDoc[] };
-  return Array.isArray(payload.batches) ? payload.batches : [];
+  const payload = (await res.json()) as Partial<BatchListResponse>;
+  return {
+    batches: Array.isArray(payload.batches) ? payload.batches : [],
+    total: Number(payload.total) || 0,
+    page: Number(payload.page) || params?.page || 1,
+    totalPages: Math.max(1, Number(payload.totalPages) || 1),
+  };
+}
+
+/** Fetch open-only districts, categories and published count for filter dropdowns. */
+export async function fetchBatchOptions(
+  signal?: AbortSignal,
+): Promise<BatchOptions> {
+  const res = await fetch(`${API_BASE_URL}/api/batches/options`, {
+    cache: "no-store",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error("The server couldn't return the batch filter options.");
+  }
+  const payload = (await res.json()) as Partial<BatchOptions>;
+  return {
+    districts: Array.isArray(payload.districts) ? payload.districts : [],
+    categories: Array.isArray(payload.categories) ? payload.categories : [],
+    totalPublished: Number(payload.totalPublished) || 0,
+  };
+}
+
+/**
+ * Upper bound for compatibility callers that expect a flat open-batch list
+ * (e.g. the batch detail page's related-batches lookup). Prevents unbounded
+ * paging while preserving multi-page related-batch selection for typical
+ * catalog sizes. The explorer itself never uses this — it fetches one page.
+ */
+const MAX_COMPATIBILITY_BATCH_PAGES = 5;
+
+/**
+ * Fetch publicly listed (open) batches as a flat array for legacy callers.
+ * Zero-argument compatibility is retained for `src/app/batches/[id]/page.tsx`;
+ * pages are bounded to MAX_COMPATIBILITY_BATCH_PAGES (≤5 requests / ≤45 docs).
+ */
+export async function fetchPublicBatches(
+  params?: BatchListParams,
+  signal?: AbortSignal,
+): Promise<ApiBatchDoc[]> {
+  const first = await fetchBatchesPage(params, signal);
+  const all = [...first.batches];
+  const lastPage = Math.min(
+    first.totalPages,
+    MAX_COMPATIBILITY_BATCH_PAGES,
+  );
+  for (let page = 2; page <= lastPage; page += 1) {
+    const next = await fetchBatchesPage({ ...params, page }, signal);
+    all.push(...next.batches);
+  }
+  return all;
 }
 
 /**
