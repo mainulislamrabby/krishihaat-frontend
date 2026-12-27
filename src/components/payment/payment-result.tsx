@@ -17,6 +17,7 @@ import {
   formatBdt,
   formatDateTime,
   ORDER_STATUS_LABELS,
+  PAYMENT_STATUS_LABELS,
 } from "@/lib/dashboard";
 import {
   deriveResult,
@@ -60,6 +61,14 @@ const RESULT_COPY: Record<DerivedKind, ResultCopy> = {
     title: "Payment successful",
     description:
       "Your payment was verified by the gateway and your pre-order is confirmed.",
+  },
+  refund_pending: {
+    icon: Clock,
+    iconClass:
+      "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
+    title: "Payment received — refund pending",
+    description:
+      "Your payment was successfully validated, but the harvest is no longer available. Your order could not be confirmed, and a refund is pending.",
   },
   failed: {
     icon: XCircle,
@@ -261,6 +270,14 @@ export function PaymentResult({ variant }: { variant: ResultVariant }) {
               <dd className="font-medium text-foreground">
                 {hasOrder && result.orderStatus
                   ? ORDER_STATUS_LABELS[result.orderStatus]
+                  : "—"}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted-foreground">Payment status</dt>
+              <dd className="font-medium text-foreground">
+                {result.paymentStatus
+                  ? PAYMENT_STATUS_LABELS[result.paymentStatus]
                   : "—"}
               </dd>
             </div>
