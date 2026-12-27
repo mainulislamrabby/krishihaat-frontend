@@ -12,7 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch, ApiAuthError } from "@/lib/api";
+import { apiFetch, ApiAuthError, clearAuthTokenCache, requiresLogin } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import type { AppRole, SessionUser } from "@/lib/auth-user";
 import { BD_DISTRICTS } from "@/lib/bd-districts";
@@ -164,9 +164,6 @@ export function ProfileContent({ user }: { user: SessionUser }) {
         const res = await apiFetch("/api/auth/me", {
           signal: controller.signal,
         });
-        if (res.status === 401) {
-          throw new ApiAuthError("SESSION_EXPIRED");
-        }
         const payload: unknown = await res.json().catch(() => null);
         if (!res.ok) {
           const message =
@@ -184,7 +181,9 @@ export function ProfileContent({ user }: { user: SessionUser }) {
         if (cancelled) return;
         if (err instanceof ApiAuthError) {
           toast.error(err.message);
-          router.replace("/login?redirect=/dashboard/profile");
+          if (requiresLogin(err)) {
+            router.replace("/login?redirect=/dashboard/profile");
+          }
           return;
         }
         setResult({
@@ -251,9 +250,6 @@ export function ProfileContent({ user }: { user: SessionUser }) {
         method: "PATCH",
         body: JSON.stringify(patch),
       });
-      if (res.status === 401) {
-        throw new ApiAuthError("SESSION_EXPIRED");
-      }
       const payload: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         const message =
@@ -278,12 +274,15 @@ export function ProfileContent({ user }: { user: SessionUser }) {
       };
       if (updated.role === "operator") sessionPatch.farmName = updated.farmName;
       await authClient.updateUser(sessionPatch).catch(() => undefined);
+      clearAuthTokenCache();
 
       toast.success("Profile updated successfully.");
     } catch (err) {
       if (err instanceof ApiAuthError) {
         toast.error(err.message);
-        router.replace("/login?redirect=/dashboard/profile");
+        if (requiresLogin(err)) {
+          router.replace("/login?redirect=/dashboard/profile");
+        }
         return;
       }
       toast.error("Couldn't reach the KrishiHaat server. Please try again.");
