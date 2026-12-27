@@ -113,11 +113,25 @@ export type AdminStats = {
   validPaymentRevenueBdt: number;
 };
 
+export type AdminMonthlyPoint = {
+  month: string;
+  orders: number;
+  validRevenueBdt: number;
+};
+
+export type AdminChartBasis = {
+  orders: string;
+  revenue: string;
+  timezone: string;
+};
+
 export type AdminStatsResponse = {
   stats: AdminStats;
   validPaymentCount: number;
   revenueBasis: string;
   paymentIntegrationPending: boolean;
+  monthly?: AdminMonthlyPoint[];
+  chartBasis?: AdminChartBasis;
 };
 
 export const USER_ROLE_LABELS: Record<AdminUserRole, string> = {

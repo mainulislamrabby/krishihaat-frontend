@@ -22,6 +22,10 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AdminAnalyticsChart,
+  AdminAnalyticsChartSkeleton,
+} from "@/components/dashboard/admin/admin-analytics-chart";
 
 type LoadState =
   | { status: "loading" }
@@ -152,7 +156,10 @@ export function AdminOverview({ adminName }: { adminName: string }) {
       </div>
 
       {state.status === "loading" ? (
-        <StatsSkeleton />
+        <div className="space-y-6">
+          <StatsSkeleton />
+          <AdminAnalyticsChartSkeleton />
+        </div>
       ) : state.status === "error" ? (
         <Card className="border-destructive/20 bg-destructive/[0.03]">
           <CardContent className="flex flex-col items-start gap-4 py-8 sm:flex-row sm:items-center">
@@ -175,6 +182,8 @@ export function AdminOverview({ adminName }: { adminName: string }) {
               <StatCard key={card.label} {...card} />
             ))}
           </div>
+
+          <AdminAnalyticsChart monthly={state.data.monthly ?? []} />
 
           {state.data.stats.totalUsers === 0 &&
             state.data.stats.totalCrops === 0 &&
