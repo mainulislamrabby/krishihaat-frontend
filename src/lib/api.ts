@@ -71,6 +71,17 @@ export function clearAuthTokenCache(): void {
 }
 
 /**
+ * Better Auth broadcasts `$sessionSignal` on sign-in, sign-out, sign-up,
+ * update-user and session revocation. Clearing the cached JWT here prevents a
+ * previous account's (or previous role's) token from being sent after a role
+ * switch — the shared root cause of Buyer/Operator failures following an Admin
+ * session in the same browser tab.
+ */
+authClient.$store.listen("$sessionSignal", () => {
+  clearAuthTokenCache();
+});
+
+/**
  * Read `exp` from the JWT payload for client-side cache timing only.
  * This value is NEVER trusted for authorization — the backend verifies
  * signature, issuer, audience and expiry on every request.

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { clearAuthTokenCache } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { ROLE_DASHBOARD_HREF, toSessionUser, type AppRole, type SessionUser } from "@/lib/auth-user";
 import { cn } from "cn";
@@ -177,6 +178,7 @@ export function DashboardShell({
 
   async function handleLogout() {
     setLoggingOut(true);
+    clearAuthTokenCache();
     try {
       const { error } = await authClient.signOut();
       if (error) {
