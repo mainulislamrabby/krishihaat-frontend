@@ -39,14 +39,14 @@ export const USER_NAV_ITEMS: DashboardNavItem[] = [
   { label: "Overview", href: "/dashboard/user", icon: LayoutDashboard },
   { label: "My Orders", href: "/dashboard/user/orders", icon: ShoppingBag },
   { label: "Payment History", href: "/dashboard/user/payments", icon: CreditCard },
-  { label: "Profile", href: "/dashboard/profile", icon: UserRound, placeholder: true },
+  { label: "Profile", href: "/dashboard/profile", icon: UserRound },
 ];
 
 export const OPERATOR_NAV_ITEMS: DashboardNavItem[] = [
   { label: "Overview", href: "/dashboard/operator", icon: LayoutDashboard },
   { label: "Add Batch", href: "/dashboard/operator/add-batch", icon: PlusCircle },
   { label: "My Batches", href: "/dashboard/operator/my-batches", icon: Package },
-  { label: "Profile", href: "/dashboard/profile", icon: UserRound, placeholder: true },
+  { label: "Profile", href: "/dashboard/profile", icon: UserRound },
 ];
 
 export const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
@@ -55,7 +55,7 @@ export const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
   { label: "Users", href: "/dashboard/admin/users", icon: Users },
   { label: "Batches", href: "/dashboard/admin/batches", icon: Package },
   { label: "Transactions", href: "/dashboard/admin/transactions", icon: CreditCard },
-  { label: "Profile", href: "/dashboard/profile", icon: UserRound, placeholder: true },
+  { label: "Profile", href: "/dashboard/profile", icon: UserRound },
 ];
 
 const ROLE_LABEL: Record<AppRole, string> = {
@@ -232,20 +232,6 @@ export function DashboardShell({
             >
               {content}
             </span>
-          );
-        }
-
-        if (item.placeholder) {
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={className}
-              title="Profile (coming soon)"
-            >
-              {content}
-            </Link>
           );
         }
 
