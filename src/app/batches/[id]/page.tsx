@@ -43,6 +43,10 @@ import {
   toDisplayBatch,
 } from "@/lib/batches";
 
+/** Real batch IDs are fetched uncached per request, so this segment must be
+ * explicitly dynamic to avoid `app-static-to-dynamic-error` on Vercel. */
+export const dynamic = "force-dynamic";
+
 type BatchDetailPageProps = {
   params: Promise<{ id: string }>;
 };
